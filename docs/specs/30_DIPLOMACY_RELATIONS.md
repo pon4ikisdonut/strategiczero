@@ -12,8 +12,6 @@
 
 score(A,B)=Σw(A)·factor(A,B); trust bounded with memory decay; acceptance independent.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -72,7 +70,7 @@ Observation confidence may decay; relations can diverge because each actor assig
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-30-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-30-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Дипломатические отношения, память и переговорные действия
 
@@ -91,3 +89,87 @@ Relation directed A→B: recognition status, trust, strategic interest tags, eco
 DiplomaticAction has author, recipient(s), topic, payload typed refs, visibility, deadline, status, reply refs, legal authority, event source. Deadline uses simulation UTC; pause does not consume it. Reply may accept talks, decline, ask clarification, counter draft, offer mediation, no response. Accepting discussion is not signing treaty. Ultimata game-level political cost and possible backlash, no forced real action or attack procedure; sandbox force acceptance only explicit taint. Mission access does not grant complete intelligence or all secret treaty text. Aid and trade require subsequent validated logistics/financial commands.
 Trust memory uses event importance and expiry/decay, bounded aggregate; repeated facts no duplication. Reputation may be global public factor from visible obligations with evidence/confidence, not moral objective truth. Dispute record references region claim/contract clause, parties, documents, status and proposed mediation. Legal recognition not same as alliance; relation and organization separate. After succession, archive relation facts and apply explicit transfer policy.
 UI relation matrix with directional indicators, evidence list and date, diplomacy inbox with deadline, mission list, public statements, multilateral conference participants, topic forms and treaty editor link. Show unavailable actions with reason jurisdiction/permission/recipient. Tests A recognizes B asymmetric; send demand without authority rejected; lost trust event duplicate; secret deal not in neutral view; invitation accepted but contract unsigned; expired action; mediation no authority to decide; high trust plus unaffordable offer rejected; save pending response.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-30-G01 | Trust A→B50, visible accepted trade+4/missed obligation−6. | Record each event, duplicate first. | 48 before decay, reverse direction separately calculated. |
+| SZ-30-G02 | High trust but offer requires unaffordable payment. | Bot evaluates. | Can reject/counter; no forced acceptance. |
+| SZ-30-G03 | Mediator authorized to offer compromise but not sign. | OfferMediation then attempt Treaty's Sign for party. | First allowed, second denied. |
+| SZ-30-G04 | Private mission action between A/B, C neutral. | Chronicle/search/query C projection. | Secret action absent; recognition public only if allowed. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-30-P01: Diplomacy.OpenMission
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "hostId": "fixture:diplomacy_openmission_hostid_existing",
+  "guestId": "fixture:diplomacy_openmission_guestid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-30-P01-01 | `hostId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_openmission_hostid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P01-02 | `guestId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_openmission_guestid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-30-P02: Diplomacy.RecordFact
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "from": "fixture:diplomacy_recordfact_from_existing",
+  "to": "fixture:diplomacy_recordfact_to_existing",
+  "eventId": "fixture:diplomacy_recordfact_eventid_existing",
+  "factor": "fixture:diplomacy_recordfact_factor_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-30-P02-01 | `from: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_recordfact_from_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P02-02 | `to: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_recordfact_to_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P02-03 | `eventId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_recordfact_eventid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P02-04 | `factor: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_recordfact_factor_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-30-P03: Diplomacy.RequestTalk
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "recipient": "fixture:diplomacy_requesttalk_recipient_existing",
+  "topics": [
+    "civilian_trade"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-30-P03-01 | `recipient: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_requesttalk_recipient_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P03-02 | `topics: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["civilian_trade","civilian_trade"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-30-P04: Diplomacy.OfferMediation
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "disputeId": "fixture:diplomacy_offermediation_disputeid_existing",
+  "mediatorId": "fixture:diplomacy_offermediation_mediatorid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-30-P04-01 | `disputeId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_offermediation_disputeid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-30-P04-02 | `mediatorId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:diplomacy_offermediation_mediatorid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

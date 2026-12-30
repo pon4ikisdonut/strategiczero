@@ -12,8 +12,6 @@ GDP, цены, зарплаты, занятость, отрасли, реаль�
 
 GDP=C+I+G+X−M; VA=output−intermediateInput; realGDP=nominal/priceIndex.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -70,7 +68,7 @@ Stock and flow displayed with period units; GDP does not count treasury balance 
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-13-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-13-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Национальные счета, макроциклы и показатели
 
@@ -91,3 +89,87 @@ Stock and flow displayed with period units; GDP does not count treasury balance 
 Synthetic monthly example: C50, I20, G10, X15, M5 → nominal GDP90. В отраслевом счете output150−intermediate60=90. Если доступные данные дают 85, статистическое расхождение 5 публикуется с coverage, не принудительно исправляется. Номинал 110 и index1.10 дают base-price 100. Нулевая база роста undefined. Изменение basket weights создает новый version и требует method for chain linking, не подмена истории.
 Модель shock: event source, domain, affected variable, time curve, duration, recovery conditions, confidence. Цена может измениться из-за scarcity, объем зависит от labor/inputs; не умножать GDP напрямую вместо causal events. Product shortages влияют на real consumption; социальная реакция через unmet demand и policy effectiveness. Long-run caps ограничивают price rate, finite demand, budget interest, labor growth, technology progression. Никакие балансные значения не являются реальным макропрогнозом.
 Закрытие периода: закрыть subledgers, проверить units, собрать sector accounts, согласовать expenditure/production views, сохранить revision, публиковать только authorized data. Поздняя поправка вводит revision с reason. Передача отчета в UI не мутирует ledger. Тесты: завод A продал input B, не считать дважды; долг не GDP; импорт уменьшает expenditure view; купленная но недоставленная партия не domestic output; месячные суммы совпадают с годовой агрегацией; неизвестный дефлятор не дает реального роста; ускоренный год равен помесячному replay. UI с графиками номинал/реальный, coverage and source, sector breakdown и drill-down к событиям.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-13-G01 | C50 I20 G10 X15 M5; sector output150 inputs60. | ClosePeriod. | GDP90 both views, no discrepancy. |
+| SZ-13-G02 | Nominal100→110, priceIndex1→1.1. | ReportGrowth. | Nominal+10%, real0% at declared rounding. |
+| SZ-13-G03 | Factory A sells intermediate40 to B, B final output70. | Aggregate sectors. | No double count intermediate, total VA reflects actual input use. |
+| SZ-13-G04 | Missing basket price and zero baseline growth metric. | ComputeIndex, ReportGrowth. | Coverage/missing flags; not fabricated inflation or infinity. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-13-P01: Economy.ClosePeriod
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "countryId": "fixture:economy_closeperiod_countryid_existing",
+  "period": "2000-02"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-13-P01-01 | `countryId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:economy_closeperiod_countryid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-13-P01-02 | `period: Month` | YYYY-MM valid month | MISSING_FIELD | `2000-13` → INVALID_PERIOD | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+
+### SZ-13-P02: Economy.ComputeIndex
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "basketId": "fixture:economy_computeindex_basketid_existing",
+  "period": "2000-02"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-13-P02-01 | `basketId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:economy_computeindex_basketid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-13-P02-02 | `period: Month` | YYYY-MM valid month | MISSING_FIELD | `2000-13` → INVALID_PERIOD | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+
+### SZ-13-P03: Economy.AggregateSector
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "sectorId": "fixture:economy_aggregatesector_sectorid_existing",
+  "period": "2000-02"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-13-P03-01 | `sectorId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:economy_aggregatesector_sectorid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-13-P03-02 | `period: Month` | YYYY-MM valid month | MISSING_FIELD | `2000-13` → INVALID_PERIOD | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+
+### SZ-13-P04: Economy.ReportGrowth
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "from": {
+    "start": "2000-02-01",
+    "end": "2000-03-01"
+  },
+  "to": {
+    "start": "2000-02-01",
+    "end": "2000-03-01"
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-13-P04-01 | `from: Period` | typed nonempty interval [start,end), declared cadence | MISSING_FIELD | `{"start":"2000-03-01","end":"2000-02-01"}` → INVALID_INTERVAL | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+| SZ-13-P04-02 | `to: Period` | typed nonempty interval [start,end), declared cadence | MISSING_FIELD | `{"start":"2000-03-01","end":"2000-02-01"}` → INVALID_INTERVAL | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+

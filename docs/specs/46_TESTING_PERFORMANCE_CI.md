@@ -12,8 +12,6 @@ CTest, Godot smoke, Linux/Windows CI, deterministic replay, property tests, long
 
 p95 tick duration; simSpeed=simSeconds/wallSecond; compare same hardware/flags/seed/content.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -80,7 +78,7 @@ Skipped and not-run cannot count as passed; any performance claim identifies har
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-46-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-46-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. QA, coverage matrix, reproducibility and performance gates
 
@@ -105,3 +103,101 @@ Acceptance test form: ID, milestone, commit, engine/schema/mod hash, fixture see
 Performance: aim 1080p60fps on defined midrange GPU, 200+ countries/historical entities, 15k regions, 50k aggregated cities, 100+ resources, 200 plant classes, 1500 techs, 5000 variants, 300 policies, 100 clause types aspirational full scope, not MVP or guaranteed. Profile actual scale: 2 vs 20 vs 200 countries; independent 100/1000/15k region map; 1k/10k queued events; 2/8/16 clients, 32+ later. Record hardware/OS/build flags/content seed and configuration, p50/p95/p99 tick/render ms, sim seconds per wall second, memory peak/growth, queue depth, packet/delta bandwidth, load/save times. Compare same fixture and hardware across changes. UI FPS separate from headless tick rate; requested speed may exceed effective without skipping due events.
 Regression properties: all quantities nonnegative except documented signed monetary accounts; doubling command retry no extra mutation; Σ debit=credit per currency; each lot unique place; blueprint refs immutable; legal hash matching; no secrets unauthorized view; save/replay deterministic; mod hash parity; scheduler stable ordering; AI no hidden resources. Stress events can legally collapse economies or states but no arithmetic overflow, unbounded events/memory or impossible physical stock. Do not tune AI difficulty by cheating. Crash test persistence, transaction late rollback, invalid input fuzzing controlled, network message size validation. Golden save fixtures versioned and migration tested, no copyrighted assets.
 Definition of done per feature: code compiled, unit/property/integration results, user-facing path, permissions and mod impact, save/replay if stateful, documentation and SHA, known limits. Every milestone READY only when required gates pass; roadmap NOT STARTED/In Progress until evidence. Report exact result independently, never mark complete from proposed documents. Test specs IDs should link to implementation test names and CI artifacts. Performance targets not contractual until benchmark accepted.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-46-G01 | Same deterministic fixture on Linux and Windows, same schema/content. | Run CTest golden stream. | Same canonical hash; report real compiler/exits. |
+| SZ-46-G02 | Generated invalid command sequences, seed17, bounds declared. | Property test. | No negative stock/overflow; failure shrink trace preserved. |
+| SZ-46-G03 | Bench 2 clients and 16 clients same hardware/flags/seed. | Compare p95 tick and bandwidth. | Measured numbers, no unverified32+ claim. |
+| SZ-46-G04 | CI build failed before running tests. | Mark Run status/report. | Build fail, tests NOT RUN, milestone not DONE. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-46-P01: QA.RunCore
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "suiteId": "fixture:qa_runcore_suiteid_existing",
+  "seed": 7
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-46-P01-01 | `suiteId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runcore_suiteid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-46-P01-02 | `seed: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+
+### SZ-46-P02: QA.RunProperties
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "propertyId": "fixture:qa_runproperties_propertyid_existing",
+  "seed": 7,
+  "iterations": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-46-P02-01 | `propertyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runproperties_propertyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-46-P02-02 | `seed: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+| SZ-46-P02-03 | `iterations: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-46-P03: QA.RunSlice
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "scenarioId": "fixture:qa_runslice_scenarioid_existing",
+  "scriptId": "fixture:qa_runslice_scriptid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-46-P03-01 | `scenarioId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runslice_scenarioid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-46-P03-02 | `scriptId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runslice_scriptid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-46-P04: QA.RunNetwork
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "clients": 1,
+  "profile": "fixture:qa_runnetwork_profile_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-46-P04-01 | `clients: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+| SZ-46-P04-02 | `profile: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runnetwork_profile_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-46-P05: QA.RunCentury
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "scenarioId": "fixture:qa_runcentury_scenarioid_existing",
+  "seed": 7,
+  "years": 50
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-46-P05-01 | `scenarioId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:qa_runcentury_scenarioid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-46-P05-02 | `seed: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+| SZ-46-P05-03 | `years: u16` | u16 exact integral value; max 65535; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 65536 → OVERFLOW/RANGE | — |
+

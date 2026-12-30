@@ -12,8 +12,6 @@
 
 valid=schema∧invariants∧permission; undo=compensating transaction on expected revision.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -72,7 +70,7 @@ A destructive mass edit requires explicit preview and expected revision; never r
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-36-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-36-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Редактор мира, транзакционный preview и undo
 
@@ -91,3 +89,90 @@ EditorSession includes actor, role grant, worldId, scope list, baseRevision, exp
 | rule/goal | campaign profile | compatible current session |
 Preview runs against immutable base snapshot in staging. Return normalized operations, expectedRevision, before/after domain summary, affected entity IDs, invariants, warnings, estimated costs and irreversible effects, authorization scope; hash binds exact patch+base. Apply only if current authoritative revision matches or explicit re-preview. Multi-op patch atomic unless user explicitly chooses independent chunks, with report per chunk and no silent partial application. Denied patch leaves no changed state or taint except audit denied attempt. Successful mutating sandbox marks edited/cheated monotonic and disables competitive achievements. Undo uses compensating command with dependency checks; cannot erase history or rollback other people's accepted actions. Expired/invalid undo token gives reason. Example transfer region and warehouse owner together, preserve lot location/qty. Reverse only if no downstream delivery/consumption or conflict. Otherwise create new explicit settlement rather than time travel.
 Mass edits bounded number of operations and preview, no arbitrary filesystem access or server secrets. Role enforcement in multiplayer GM only; scope may limit country/domains; no normal client sends editing token to acquire rights. Export scenario strips private negotiated clauses/credentials and records license/provenance, content version and seed; data-only safe defaults. Import as new scenario pack, not replace live save. Mods validate before activation. UI editor multiselect, field types, diff view, errors by operation, explicit confirmation with irreversible effects, timed grant, revision indicator, history/audit, save/export. Tests stale preview, unauthorized scope, orphan region control, negative stock, bad code-like input, mass patch atomic failure, concurrent normal transaction, undo conflict, taint persists and exported public pack lacks secret fields.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-36-G01 | Preview patch adjusts treasury and moves warehouse to valid region; baseRev R. | Other command commits R+1, then Apply preview R. | Stale reject all; user gets re-preview. |
+| SZ-36-G02 | Mass edit includes valid tax factor and invalid negative stock. | Sandbox.Preview and Apply. | Invalid entire atomic patch; cash/stock unchanged. |
+| SZ-36-G03 | Successful cheat transfer, undo before downstream dependencies. | Undo. | Compensating event restores ownership, audit/taint unchanged. |
+| SZ-36-G04 | Undo attempted after goods consumed by another accepted transaction. | Sandbox.Undo. | Conflict, no teleport or duplication. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-36-P01: Sandbox.Open
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "scope": [
+    "inventory"
+  ],
+  "reason": "fixture review reason"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-36-P01-01 | `scope: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["inventory","inventory"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+| SZ-36-P01-02 | `reason: Text` | bounded UTF8 text | MISSING_FIELD | `17` → BAD_TYPE; invalid UTF8 / over length → TEXT_LIMIT | — |
+
+### SZ-36-P02: Sandbox.Preview
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "sessionId": "fixture:sandbox_preview_sessionid_existing",
+  "patch": [
+    {
+      "op": "update",
+      "target": "fixture:sandbox_preview_patch",
+      "expectedHash": "fixture:old_hash",
+      "value": "fixture:typed_value"
+    }
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-36-P02-01 | `sessionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:sandbox_preview_sessionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-36-P02-02 | `patch: Typed[]` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-36-P03: Sandbox.Apply
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "previewHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "expectedRev": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-36-P03-01 | `previewHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+| SZ-36-P03-02 | `expectedRev: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-36-P04: Sandbox.Undo
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "tokenId": "fixture:sandbox_undo_tokenid_existing",
+  "expectedRev": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-36-P04-01 | `tokenId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:sandbox_undo_tokenid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-36-P04-02 | `expectedRev: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+

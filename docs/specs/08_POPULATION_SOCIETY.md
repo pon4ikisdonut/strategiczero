@@ -12,8 +12,6 @@
 
 P'=P+birth−death+in−out; aging сохраняет P; wellbeing=weighted access/income/health with missing flags.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -62,7 +60,7 @@ Never apply age progression twice during fast-forward; service access and demogr
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-08-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-08-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Демография, услуги и социальные показатели
 
@@ -80,3 +78,67 @@ Never apply age progression twice during fast-forward; service access and demogr
 Нельзя использовать welfare в качестве реального прогноза здоровья. Не показывать отсутствующую величину как нулевую; хранить coverage. Политическое недовольство может реагировать на длительный shortage/невыполненные обещания; эффект ограничен и различается от фактического медицинского состояния. Доступ к услуге min(capacity,demand) / demand при ненулевом demand, иначе n/a. Capacity зависит от staffing, энергии, материалов и состояния объекта. Расширение больницы не создаёт врачей. Уменьшение бюджета снижает будущее финансирование, уже построенное не исчезает.
 Пример: регион 1000 человек, 600 активного возраста, 450 participating, 400 employed; 50 безработных среди active, 150 не участвующих working-age. Безработица 50/450, не 50/1000. При migration 30 из A в B глобальный total сохраняется; в transit учитывается 30 unarrived. Сервис 80 мест при спросе 100 дает access 0.8, не 100% из-за общего финансирования. Если demand unknown, coverage неизвестно.
 Связи с рынком: рост зарплат влияет на доход, потребительский спрос и налоговую базу; обучение временно занимает часы, после выпускников меняется skill; строительство жилья увеличивает capacity, migration требует доступности. Aid delivery списывает товар и снижает need один раз. После кризиса сохранять displacement, debt и unmet service, пока не восстановятся. UI demographic pyramid по датам, employment table, карты service access и migration с агрегированными потоками; projection source label для future.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-08-G01 | Регион A population1000, B500, миграция30. | Move и перейти arrival. | A970 B530, global1500; transit исчезает при приемке. |
+| SZ-08-G02 | Age cohort100, transfer20 to next band. | Age once; replay same event. | Старая80, новая +20, global unchanged, повтор no-op. |
+| SZ-08-G03 | Health service demand100, staffing limits80 seats. | Allocate service100. | Actual80, access .8; деньги не дают бесплатный персонал. |
+| SZ-08-G04 | В регионе working-age600, active450, employed400. | Report unemployment. | 50/450, inactive150 separate; missing participation gives n/a. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-08-P01: Population.Age
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "period": 2000
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-08-P01-01 | `period: Year` | Year exact integral value; max calendar range; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; invalid year by scenario → OVERFLOW/RANGE | — |
+
+### SZ-08-P02: Population.Move
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "origin": "fixture:population_move_origin_existing",
+  "dest": "fixture:population_move_dest_existing",
+  "persons": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-08-P02-01 | `origin: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:population_move_origin_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-08-P02-02 | `dest: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:population_move_dest_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-08-P02-03 | `persons: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+
+### SZ-08-P03: Society.AllocateService
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "region": "fixture:society_allocateservice_region_existing",
+  "category": "fixture:society_allocateservice_category_existing",
+  "qty": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-08-P03-01 | `region: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:society_allocateservice_region_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-08-P03-02 | `category: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:society_allocateservice_category_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-08-P03-03 | `qty: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+

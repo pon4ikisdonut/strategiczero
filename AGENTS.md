@@ -4,3 +4,8 @@ Start every session by reading HANDOFF.md, docs/GDD.md, docs/ROADMAP.md, docs/AR
 ## Detailed specifications (2026-12-31)
 
 Read [MASTER_GDD](docs/MASTER_GDD.md), which indexes all 47 [thematic specifications](docs/specs/). Original GDD and all accepted constraints remain normative. Use the relevant specification IDs and acceptance IDs in issues/commits/tests. Proposed data records and command names may be refined by an explicit ADR; do not silently drop requirements. Keep history confidence and fictional date labels, fixed-point ledger invariants and authoritative ACL. The documentation is not an implementation. If the repo has no build yet, do P0 bootstrap; do not start another endless planning pass. Read [HANDOFF](HANDOFF.md) and record verified commands and outputs.
+
+
+## Expanded acceptance contracts (2026-12-31)
+
+Use the [common fixture contract](docs/MASTER_GDD.md#common-test-fixture-contract) and numbered command/parameter/scenario IDs as a practical test backlog, not implementation evidence. Validate actual field types, game-domain semantics, permission/visibility, deterministic accounting and fail-atomic behavior. Each synthetic fixture must bind real test record IDs/digests/versions; do not treat placeholder examples as production content. Implement P0 first; read specs 02/03/40/41/42/46, create a working build and reproducible tests instead of enlarging docs again.

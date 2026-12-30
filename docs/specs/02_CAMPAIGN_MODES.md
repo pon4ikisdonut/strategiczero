@@ -12,8 +12,6 @@ Comprehensive, Command, Statecraft, Sandbox, Observer, FFA, team, shared-country
 
 Eligible=dateValid∧contentMatch∧seatFree∧rulesCompatible.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -63,7 +61,7 @@ Reserve timeout uses server admission time, not accelerated game clock; a discon
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-02-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-02-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Права режимов, настройка и жизненный цикл сессии
 
@@ -82,3 +80,76 @@ Reserve timeout uses server admission time, not accelerated game clock; a discon
 Любая версия кампании идентифицируется worldId и immutable settingsHash. Сохранения могут хранить отдельный текущий режим, так как после старта разрешена смена делегирования. Отдельные экран создания мира и экран подключения; приглашение не создает новый мир. Сервер при старте закрепляет список участников, скрытые роли и правила, ожидает подтверждения content lock. Если клиент не подтвердил, слот pending либо резервируется за ботом по заданному timeout.
 В MP пользователь не может выбрать государство вне предоставленного списка даже изменив пакет. Серверный администратор видит конфликт ролей, лимиты игроков, whitelist и описание причины отказа. При reconnect сохраняется идентичность, не старый набор прав, если мандат отозван. Резервирование слота по wall-clock транспортному таймауту не зависит от симуляционного года.
 Тестовая последовательность: 1955 страна A существует, 1991 A заменяется B; переключение даты делает выбранный A invalid. В лобби два человека выбирают одну роль, один получает grant; третий с другой ролью той же страны допускается только по shared-state правилам. Observer отправляет команду строительства — отказ. После загрузки save страна и дата сохранены, текущий контроллер перепроверен.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-02-G01 | 1955 A существует; в 1991 A архивирован, B существует. | Черновик выбирает A на 1955, затем дата меняется на 1991. | Выбор A invalid, пользователь явно выбирает B; новый world не создан до confirm. |
+| SZ-02-G02 | Shared-state, два клиента с ролью finance, третий science. | Одновременный ReserveSeat finance, затем science. | Один finance grant, science отдельный допустимый grant, отклоненный не получает скрытые сведения. |
+| SZ-02-G03 | Command mode AI economy, player defense abstract. | Игрок пытается вручную заказать завод без takeover; затем авторизованно меняет delegation. | Первый отказ; второй проходит обычный ledger, нет free goods. |
+| SZ-02-G04 | Лобби требует modHash H1, клиент H2. | Hello, reserve и start. | H2 не создает world/slot grant; причина mismatch конкретна. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-02-P01: Campaign.Create
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "draft": {
+    "date": "2000-02-29",
+    "seed": 7,
+    "country": "fixture:country",
+    "mode": "Comprehensive",
+    "ruleSet": "fixture:rules",
+    "modLock": "fixture:lock"
+  },
+  "expectedHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-02-P01-01 | `draft: CampaignDraft` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+| SZ-02-P01-02 | `expectedHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+
+### SZ-02-P02: Lobby.ReserveSeat
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "seatId": "fixture:lobby_reserveseat_seatid_existing",
+  "roles": [
+    "finance"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-02-P02-01 | `seatId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:lobby_reserveseat_seatid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-02-P02-02 | `roles: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["finance","finance"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-02-P03: Campaign.ApplyMode
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "mode": "Comprehensive",
+  "delegated": [
+    "economy"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-02-P03-01 | `mode: Enum` | closed registry enum, case-sensitive; declared allowed values Comprehensive, Command, Statecraft, Sandbox, Observer | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+| SZ-02-P03-02 | `delegated: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["economy","economy"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+

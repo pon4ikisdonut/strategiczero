@@ -12,8 +12,6 @@ Versioned snapshot+event log+mod lock+RNG+seed+tick+rules+taint; atomic write an
 
 load=checksum∧schemaSupported∧lockMatch∧invariants; replay finalHash=expected.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -79,7 +77,7 @@ On corrupt header reject before allocating arbitrary chunk sizes; preserve input
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-42-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-42-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Формат сохранения, аварийная стойкость и миграция
 
@@ -97,3 +95,103 @@ Write path: acquire consistent committed revision; serialize temp in same approv
 ReplayHeader includes initial snapshot hash, engine/canonical schema version, content lock, initial RNG and ruleSet. Records ordered command/accepted event IDs, ticks, phases, payload/result hash. Replay may use accepted commands and verify emitted events against journal; choose canonical event replay design ADR. At checkpoints compare subsystem hashes to localize mismatch. Replaying with different mod content not accepted as same world. Save during pause and at phase boundary captures exact nextDue events and open legal/production orders. Idempotency after reload critical; replaying already consumed batch ID returns outcome. Tainted flag retained in snapshot and event history. Undo doesn't clear.
 Migration chain pure/staged transforms versioned schema, maps old refs explicitly, handles renamed/split fields, units/rounding, missing default only declared semantic default; no guessing old quantities. Keep source save and write new slot with report; unsupported future schema blocked. Mod migration matching own namespace and hash. Backups retention by count/age, never remove last verified copy before new one good. UI save list date/tick, world version, content compatibility, tainted, last verified, backup/restore, explicit warning before overwrite; replay timeline and mismatch reason. Server automatic snapshots periodic simulation or wall maintenance policy declared; no credentials in save exports.
 Tests: roundtrip each domain state, truncate/flip byte/header size overflow, unknown chunks supported policy, missing mod and wrong hash, migration old fixture and failure input unchanged, crash during temp write before rename, duplicate event after snapshot, corrupt journal tail, replay checkpoint mismatch, backup retention, same command stream Windows/Linux hash equality. Actual run evidence must include commit and file checksum.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-42-G01 | Snapshot rev R before due event, save/load twice then advance. | Replay both. | Same final hash, event once and nextDue retained. |
+| SZ-42-G02 | Temp file interrupted before atomic rename. | Load old slot. | Last good save readable; partial temp not activated. |
+| SZ-42-G03 | Corrupt chunk byte/oversized length. | Save.Load. | Checksum/size error before unsafe allocation; running state unchanged. |
+| SZ-42-G04 | Migration from known old schema, second fixture missing transform. | Migrate both. | First new slot verified, second original preserved and reason. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-42-P01: Save.Write
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "slotId": "fixture:save_write_slotid_existing",
+  "rev": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-42-P01-01 | `slotId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:save_write_slotid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-42-P01-02 | `rev: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-42-P02: Save.Load
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "slotId": "fixture:save_load_slotid_existing",
+  "expectedLock": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-42-P02-01 | `slotId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:save_load_slotid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-42-P02-02 | `expectedLock: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+
+### SZ-42-P03: Replay.Run
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "header": {
+    "initialHash": "fixture:H0",
+    "lock": "fixture:lock",
+    "seed": 1,
+    "engineVersion": "fixture:engine"
+  },
+  "targetTick": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-42-P03-01 | `header: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+| SZ-42-P03-02 | `targetTick: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+
+### SZ-42-P04: Save.Migrate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "slotId": "fixture:save_migrate_slotid_existing",
+  "targetSchema": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-42-P04-01 | `slotId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:save_migrate_slotid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-42-P04-02 | `targetSchema: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-42-P05: Save.RotateBackups
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "policy": {
+    "keepCount": 5,
+    "keepLastVerified": true
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-42-P05-01 | `policy: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+

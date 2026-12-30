@@ -12,8 +12,6 @@
 
 cost=ΣcomponentCost+integration; reliability=clamp(weightedQuality−complexityPenalty,0,1); game role score bounded.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -78,7 +76,7 @@ Changes to certified versions always create new refs; existing stock references 
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-24-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-24-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Оригинальный конструктор техники: категории, слоты и версии
 
@@ -101,3 +99,104 @@ Workflow create class/role → select era and permitted tech → choose generic 
 ComponentDef includes slot tags, compatibility/exclusive tags, cardinality, generic cost, material categories, manufacturing work, tech unlocks, generic quality and support burden. No real ballistic, explosive, nuclear, propulsion engineering or actionable optimization parameters. Rules engine assesses declared game balance. Example fictional design A: base100 budget units, module30, integration10 → gameCost140. If role points sum12 but design cap10, invalid or tradeoff per class policy; not actual physical limit. Low-cost stable design versus versatile design with higher maintenance/training creates meaningful choice. Generic reliability normalized between0 and1 independent of real-world performance.
 Immutable frozen revision serializes exact component refs, derived BOM, game model version and source/fiction. Changing one slot creates new revision, even if displayed name unchanged. Existing orders retain recipe snapshot and old blueprint ref; no free retroactive upgrade. Imported design licensed only when law/contract permits, source data may record names/classes but unknown real stats remain unknown. User can export data-only original design when asset licenses allow. Deprecated version remains resolvable while referenced by stock, units and saves. Rebalancing mod uses explicit migrations/compatibility, not overwrites.
 UI designer left categories and list of compatible modules, central abstract slots, right gameCost, BOM, labor, maintenance, training, role ratings, warnings and provenance. Compare v1/v2 under same evaluator. Draft preview never consumes resources. Required slot missing, incompatible tag, tech locked, license expired, cardinality exceeded all explicit validation errors. Tests freeze valid and invalid, duplicate component IDs, stale draft revision, fork v2, exact v1 order unchanged, deprecate v1 then load old save, prototype cost linked to BOM, no hidden real weapon parameters in schema/export.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-24-G01 | Design needs frame/support slot; support missing. | Evaluate then Freeze. | Invalid with slot path, no frozen revision. |
+| SZ-24-G02 | Game cost100 base+30 module+10 integration. | Evaluate design. | 140 cost in chosen currency scale; no actual physics claims. |
+| SZ-24-G03 | Blueprint v1 frozen and production order created. | Fork v2, edit component, freeze. | Old order exact v1 BOM; v2 independent. |
+| SZ-24-G04 | Owner A blueprint, B lacks license. | Attempt Design.Fork from B. | Denied ownership/license; existing source unchanged. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-24-P01: Design.Create
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "classId": "fixture:design_create_classid_existing",
+  "roleId": "fixture:design_create_roleid_existing",
+  "name": "Fixture display value"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-24-P01-01 | `classId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_create_classid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P01-02 | `roleId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_create_roleid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P01-03 | `name: Text` | bounded UTF8 text | MISSING_FIELD | `17` → BAD_TYPE; invalid UTF8 / over length → TEXT_LIMIT | — |
+
+### SZ-24-P02: Design.SetComponent
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "draftId": "fixture:design_setcomponent_draftid_existing",
+  "slotId": "fixture:design_setcomponent_slotid_existing",
+  "componentId": "fixture:design_setcomponent_componentid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-24-P02-01 | `draftId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_setcomponent_draftid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P02-02 | `slotId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_setcomponent_slotid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P02-03 | `componentId: Id?` | ID ref (common contract) | optional absent/null | `fixture:design_setcomponent_componentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-24-P03: Design.Evaluate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "draftId": "fixture:design_evaluate_draftid_existing",
+  "revision": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-24-P03-01 | `draftId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_evaluate_draftid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P03-02 | `revision: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-24-P04: Design.Freeze
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "draftId": "fixture:design_freeze_draftid_existing",
+  "expectedRevision": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-24-P04-01 | `draftId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:design_freeze_draftid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-24-P04-02 | `expectedRevision: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-24-P05: Design.Fork
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "source": {
+    "id": "fixture:design_fork_source",
+    "revision": 1
+  },
+  "label": "Fixture display value"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-24-P05-01 | `source: VersionedId` | ID + positive immutable revision; no latest-version alias | MISSING_FIELD | `{"id":"fixture:design_fork_source","revision":999}` → UNKNOWN_VERSION; revision 0 → RANGE | Fixture includes v1/v2 with different content hashes; ensure exact v1 is resolved. |
+| SZ-24-P05-02 | `label: Text` | bounded UTF8 text | MISSING_FIELD | `17` → BAD_TYPE; invalid UTF8 / over length → TEXT_LIMIT | — |
+

@@ -12,8 +12,6 @@ P0→P8; human/AI re-inspect live repo and run tests; earliest incomplete runnab
 
 ready=build∧tests∧playablePath∧saveRoundtrip∧ACL∧docs; no average of failed gates.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -78,7 +76,7 @@ Docs-only update never marks P0 complete; latest SHA read from live main, no sel
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-47-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-47-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Передача разработки, релизные гейты и roadmap traceability
 
@@ -97,3 +95,100 @@ Docs-only update never marks P0 complete; latest SHA read from live main, no sel
 Work log fields date UTC, actor/model, branch/base SHA, scope and IDs, exact file diffs, build commands, test commands/status/output, actual verified behavior, unresolved issues, changed ADRs, commit/PR link, ONE next action. Distinguish planned, implemented, tested, released. Agent should read live repo and regenerate report after successful commit, not claim nonexistent game. No self-referential commit SHA requirement in same file; refer to current history and base SHA. If blocked by access/build dependency, record error and next safe step rather than invent output.
 Release candidate: pin engine/toolchain/deps, reproducible builds and hashes, platform artifacts Windows/Linux, actual run/install smoke, settings/save compatibility/migrations, content licenses/provenance, mod schema and lock support, sanitized error reporting, security/ACL, rollback/download integrity. Steam own AppID and legitimate distribution review; AppID480 dev-only, not shipping. Dedicated service docs deployment and persistence tested, no private secrets. Screenshots must show actual functionality, not fake static UI. Changelog distinguishes features, known gaps, migrations, breaking changes and test evidence. External services optional for offline.
 Decision log ADR fields ID,title,status proposed/accepted/superseded, context, constraints, considered alternatives, decision, consequences, migration plan, tests/acceptance, owner/date. Open ADRs from original DECISIONS (GDExtension boundary, SQLite/history storage, wire protocol, save migration scheme, Lua sandbox, map/imagery licenses) remain open until warranted tests. New proposal names in specs not code commitments, may be mapped to implementation with explicit trace. Acceptance gates cannot be averaged; failed mandatory test blocks completion. P0 immediate next: deterministic WorldState/SimClock/CommandBus C++20 CMake/CTest, versioned snapshot roundtrip, minimal Godot wizard with date validation and sample country, Linux/Windows CI and real launch instructions. Only mark P0 complete after code and reproducible run.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-47-G01 | Live repo only documents, handoff old SHA. | Inspect tree/HEAD and try actual build discovery. | Code/tests absent explicitly, P0 remains incomplete. |
+| SZ-47-G02 | P2 prototype planned while P0 not runnable. | SelectSlice. | Choose P0 small runnable slice or explicit ADR exception. |
+| SZ-47-G03 | Feature code compiles but no GUI and roundtrip test. | AttachEvidence. | Partial implementation, not verified DONE. |
+| SZ-47-G04 | Release candidate has test AppID480 and no own AppID. | Release.Prepare. | Gate denied; report dev-only status, verified artifact required. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-47-P01: Dev.Inspect
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "repo": "https://github.com/pon4ikisdonut/strategiczero",
+  "branch": "main"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-47-P01-01 | `repo: URL` | explicit repository URL, not arbitrary command | MISSING_FIELD | `not-a-url` → BAD_URL | Development inspection targets known repo only; no credential exposure. |
+| SZ-47-P01-02 | `branch: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dev_inspect_branch_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-47-P02: Dev.SelectSlice
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "milestoneId": "fixture:dev_selectslice_milestoneid_existing",
+  "scope": "fixture:dev_selectslice_scope_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-47-P02-01 | `milestoneId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dev_selectslice_milestoneid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-47-P02-02 | `scope: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dev_selectslice_scope_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-47-P03: Dev.RecordADR
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "decisionId": "fixture:dev_recordadr_decisionid_existing",
+  "choice": "fixture_choice"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-47-P03-01 | `decisionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dev_recordadr_decisionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-47-P03-02 | `choice: Text` | bounded UTF8 text | MISSING_FIELD | `17` → BAD_TYPE; invalid UTF8 / over length → TEXT_LIMIT | — |
+
+### SZ-47-P04: Release.Prepare
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "platforms": [
+    "windows-x64",
+    "linux-x64"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-47-P04-01 | `commit: SHA` | full Git SHA in verified repo context | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+| SZ-47-P04-02 | `platforms: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["windows-x64","windows-x64"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-47-P05: Dev.UpdateHandoff
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "sessionId": "fixture:dev_updatehandoff_sessionid_existing",
+  "nextAction": "Build P0 smoke test"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-47-P05-01 | `sessionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dev_updatehandoff_sessionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-47-P05-02 | `nextAction: Text` | bounded UTF8 text | MISSING_FIELD | `17` → BAD_TYPE; invalid UTF8 / over length → TEXT_LIMIT | — |
+

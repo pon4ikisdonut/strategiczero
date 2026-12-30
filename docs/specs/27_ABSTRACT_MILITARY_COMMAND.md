@@ -12,8 +12,6 @@ Relocate, patrol, exercise, escort, defend, resupply, relief; агрегиров
 
 outcome=bounded fictional kernel(readiness,roleFit,terrainCategory,supply,seed), dimensionless only.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -70,7 +68,7 @@ No actual strike coordinates, targeting procedures or weapon parameters in state
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-27-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-27-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Игровое командование и ограниченный интерфейс конфликтов
 
@@ -87,3 +85,86 @@ No actual strike coordinates, targeting procedures or weapon parameters in state
 OrderRecord: issuer/role, unitRef, kind, regionRef, intentionTick, expectedRevision, duration/game schedule, supply reservation, status, phase, outcomeEvent, reason. No arbitrary string accepted as operational action. Unit can have one primary order unless explicit concurrent support category policy. Cancellation releases future reserve while completed events stay. Order delayed due to supply or access, no progress without required resources. Completion cannot be retried for duplicate outcome. Conflict resolution applies bounded aggregate change events to game indices, legal status and resource ledger, no exact real casualties or real targeting optimization.
 A synthetic example with two fictional factions and kernel scores 0..1: varying input supply from low to adequate may change generic readiness outcome, no mapping to real damage. Test determinism using seedKey (world seed, conflict ID, simulated period, kernel version), stable participant ordering. Results expressed as abstract status bands and economic/humanitarian consequences, not actual attack steps. If ceasefire treaty effective, reject new conflicting orders and transition existing by explicit policy; no border title change unless separate effective clause. No forced war after historic war event in alternate campaign.
 UI gives high-level order list, unit generic status, region legal access, estimated resource demand, constraint reasons, abstract results and links to crisis/reconstruction; no targeting view. Access fog applies before projecting opposing aggregate indicators. Tests invalid enum, wrong owner, secret data query, order while disbanded, supply shortage, race cancel/completion, same conflict resolve twice, ceasefire activation boundary, humanitarian relief receipt, replay aggregate outcomes.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-27-G01 | Unit active, invalid non-whitelisted order type. | IssueOrder. | Denied no game state mutation, no targeting data accepted. |
+| SZ-27-G02 | Valid generic relocation order, supply allocation insufficient. | AdvanceOrder. | Delayed status and blocker, no free progress. |
+| SZ-27-G03 | Fictional kernel event ID K same seed/participants. | Resolve twice, replay. | Single bounded game outcome, no repeated resource/effect. |
+| SZ-27-G04 | Ceasefire treaty effective tick T, active abstract conflict pending. | Advance T, issue new conflict order. | Forbidden new order; legal border status separate. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-27-P01: Command.IssueOrder
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "unitId": "fixture:command_issueorder_unitid_existing",
+  "kind": "relocate",
+  "regionId": "fixture:command_issueorder_regionid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-27-P01-01 | `unitId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:command_issueorder_unitid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-27-P01-02 | `kind: Enum` | closed registry enum, case-sensitive; declared allowed values relocate, patrol, exercise, escort, defend, resupply, relief | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+| SZ-27-P01-03 | `regionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:command_issueorder_regionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-27-P02: Command.AdvanceOrder
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "orderId": "fixture:command_advanceorder_orderid_existing",
+  "period": {
+    "start": "2000-02-01",
+    "end": "2000-03-01"
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-27-P02-01 | `orderId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:command_advanceorder_orderid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-27-P02-02 | `period: Period` | typed nonempty interval [start,end), declared cadence | MISSING_FIELD | `{"start":"2000-03-01","end":"2000-02-01"}` → INVALID_INTERVAL | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+
+### SZ-27-P03: Conflict.Resolve
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "conflictId": "fixture:conflict_resolve_conflictid_existing",
+  "epoch": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-27-P03-01 | `conflictId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:conflict_resolve_conflictid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-27-P03-02 | `epoch: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+
+### SZ-27-P04: Conflict.Cease
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "conflictId": "fixture:conflict_cease_conflictid_existing",
+  "treatyId": "fixture:conflict_cease_treatyid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-27-P04-01 | `conflictId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:conflict_cease_conflictid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-27-P04-02 | `treatyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:conflict_cease_treatyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

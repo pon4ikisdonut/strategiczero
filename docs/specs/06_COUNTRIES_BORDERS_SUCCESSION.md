@@ -12,8 +12,6 @@
 
 A_i=floor(A×populationShare_i), остаток по stable ID; физические активы передаются по месту, не долям.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -71,7 +69,7 @@ On split, legal entity status and property settlement must complete together or 
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-06-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-06-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Правовой статус и распределение активов
 
@@ -91,3 +89,85 @@ On split, legal entity status and property settlement must complete together or 
 События rename, capital relocation, regime change, merger, split, transfer control, transfer title и recognition отличаются полями. Rename не изменяет countryId; перенос столицы имеет срок и временный центр; потеря контроля не меняет legal title без отдельного инструмента. Преемственность составляется как settlement plan, валидируется на staging, затем атомарно публикуется; обрывы ссылок на исторический country ref запрещены. Условия договора могут пережить старого участника, если есть explicit successor clause; неизвестный статус помещается в review/disputed, не применяется по умолчанию.
 Пример вымышленного раздела: 101 minor units cash, доли 60/40; floor 60 и 40, остаток 1 назначен определенному счету по политике. Завод в регионе A переходит по settlement, груз направленный B остается transit и проверяет новый access. Население остается в когортах; если сценарий хочет миграцию, отдельный event. Капитал, депозиты и долг проверять independently. Если один из обязательных активов не имеет назначения, reject whole settlement. После commit прежний countryId архивен и доступен хронике, но не selectable как существующий.
 Тесты: смена имени при активном договоре не ломает party ID; признание A→B не меняет B→A; control transfer сохраняет claim; юридическая передача не переносит город; повтор split не создает новый stock; сохранение после merger загружает архивные ссылки; карта на boundary показывает соответствующий статус. UI settlement editor: список затронутых активов, сумма до/после, спорные обязательства, source/fiction, выбор сценарного правила и подтверждение.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-06-G01 | A cash101, shares B60% C40%, fixed factory в C. | ApplySuccession. | 101 сохранено по rounding policy, factory только C; old A архивирован. |
+| SZ-06-G02 | Регион legal A, control A, claim B, shipment доступ B отсутствует. | TransferControl в B. | Legal A и claim B неизменны; новый transit check, no teleport. |
+| SZ-06-G03 | Договор с country A, A переименовывается. | Rename и Resolve diplomacy party. | Party ID сохраняется, отображаемое имя меняется на effective date. |
+| SZ-06-G04 | План split не назначил один долг. | ApplySuccession expectedRev. | Весь settlement отклонен; ресурсы/население/казна остаются прежними. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-06-P01: Country.ApplySuccession
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "planId": "fixture:country_applysuccession_planid_existing",
+  "revision": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-06-P01-01 | `planId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:country_applysuccession_planid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P01-02 | `revision: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-06-P02: Region.TransferControl
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "regionId": "fixture:region_transfercontrol_regionid_existing",
+  "controllerId": "fixture:region_transfercontrol_controllerid_existing",
+  "cause": "fixture:region_transfercontrol_cause_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-06-P02-01 | `regionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfercontrol_regionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P02-02 | `controllerId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfercontrol_controllerid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P02-03 | `cause: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfercontrol_cause_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-06-P03: Region.TransferTitle
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "regionId": "fixture:region_transfertitle_regionid_existing",
+  "countryId": "fixture:region_transfertitle_countryid_existing",
+  "treatyId": "fixture:region_transfertitle_treatyid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-06-P03-01 | `regionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfertitle_regionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P03-02 | `countryId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfertitle_countryid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P03-03 | `treatyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:region_transfertitle_treatyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-06-P04: Country.Recognize
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "targetId": "fixture:country_recognize_targetid_existing",
+  "status": "recognized"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-06-P04-01 | `targetId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:country_recognize_targetid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-06-P04-02 | `status: Enum` | closed registry enum, case-sensitive; declared allowed values recognized, unrecognized, disputed | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+

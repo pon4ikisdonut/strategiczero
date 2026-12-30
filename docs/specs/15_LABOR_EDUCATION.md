@@ -12,8 +12,6 @@
 
 effectiveHours=min(assigned,available)×skillMatch×attendance; cost=paidHours×rate.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -70,7 +68,7 @@ One employment-period belongs to a single allocation; training may use explicitl
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-15-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-15-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Рабочая сила, образовательные потоки и конкуренция
 
@@ -89,3 +87,88 @@ WorkforcePool формируется из агрегированных cohorts �
 Учебное учреждение хранит skill outcomes, capacity, instructors, materials/services, duration и completion criteria. Cohort переход по graduate event once. Студент не одновременно full-time worker при полном учебном allocation. Dropout освобождает будущие места и возвращает соответствующую доступность, не получает квалификацию. Диплом/уровень навыка — абстрактная категория, не документ конкретного человека. В миграции workforce переносится после population movement; заявка на вакансии не телепортирует рабочих.
 Пример: pool 1000 часов операторов; завод A просит 600, B 500, priority A; A600/B400, shortage100. Смена приоритета на следующий период не изменяет прошлую ведомость. Skill match0.8 и attendance0.9 дают 288 effective hours из 400. Paid hours определяются contract, не обязательно равны effective. Образовательная программа 40 seats с персоналом на 30 принимает ≤30, после duration переводит их в new skill, global persons unchanged.
 Tests: demand greater pool, duplicate allocation, overlapping dates, partial fulfillment, wage cost, zero active workforce returns n/a, course interrupted, graduation repeated once, region migration and save roundtrip. UI panel показывает persons/available-hours отдельно, wage bands, hires, skill shortages, training ETA, allocation breakdown по министерствам; bottleneck заводов ссылается на реальный LaborAllocation.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-15-G01 | Pool1000h, A request600, B500, A priority. | Allocate period. | A600 B400, shortage100; total1000. |
+| SZ-15-G02 | B400 assigned, skill.8 attendance.9. | Compute effective and Pay actual hours contract. | Effective288; paid hours per contract, not magical capacity. |
+| SZ-15-G03 | Training seats40, staff can support30, attendance eligible30. | Enroll and graduate twice. | ≤30 students, graduates move skill once, persons conserved. |
+| SZ-15-G04 | Worker allocation for period A already100% assigned. | Transfer overlapping new allocation. | Conflict denied or old allocation ends first; no double hours. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-15-P01: Labor.Request
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "employerId": "fixture:labor_request_employerid_existing",
+  "skill": "fixture:labor_request_skill_existing",
+  "hours": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-15-P01-01 | `employerId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:labor_request_employerid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-15-P01-02 | `skill: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:labor_request_skill_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-15-P01-03 | `hours: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-15-P02: Labor.Allocate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "period": {
+    "start": "2000-02-01",
+    "end": "2000-03-01"
+  },
+  "ruleId": "fixture:labor_allocate_ruleid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-15-P02-01 | `period: Period` | typed nonempty interval [start,end), declared cadence | MISSING_FIELD | `{"start":"2000-03-01","end":"2000-02-01"}` → INVALID_INTERVAL | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+| SZ-15-P02-02 | `ruleId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:labor_allocate_ruleid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-15-P03: Labor.Pay
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "allocationId": "fixture:labor_pay_allocationid_existing",
+  "actualHours": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-15-P03-01 | `allocationId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:labor_pay_allocationid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-15-P03-02 | `actualHours: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-15-P04: Education.Enroll
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "programId": "fixture:education_enroll_programid_existing",
+  "cohortId": "fixture:education_enroll_cohortid_existing",
+  "seats": 10
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-15-P04-01 | `programId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:education_enroll_programid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-15-P04-02 | `cohortId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:education_enroll_cohortid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-15-P04-03 | `seats: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+

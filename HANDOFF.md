@@ -55,3 +55,12 @@ ONE next action:
 Live baseline inspected at `2fe2372a8328005e415abee17d4dc07990d51dfa`: seven Markdown files, no verified source code or test infrastructure. Existing GDD, ARCHITECTURE, ROADMAP and DECISIONS retained byte-for-byte. Added [MASTER_GDD](docs/MASTER_GDD.md) with 47 proposed thematic specs and test/command IDs. No gameplay, Steam session or historical data importer was executed. The next agent must inspect current HEAD rather than relying on this base SHA. The exact SHA of the documentation change is available in the repository history.
 
 **ONE next action:** implement P0 runnable minimal C++20 deterministic WorldState/SimClock/CommandBus (with CMake/CTest), snapshot roundtrip and pinned Godot 4 start wizard; read specs 02, 03, 40, 41, 42, 46 before changing code. Run actual tests and record logs; leave milestone NOT STARTED/IN PROGRESS until verified.
+
+
+## Full thematic expansion — 2026-12-31
+
+47 specification files now total 641242 UTF-8 bytes, measured excluding MASTER_GDD and original documents. Includes 212 proposed command definitions, 462 typed-parameter contracts and 188 concrete integration scenarios, with unique design sections and standardized validation tables. Status remains PROPOSED / NOT IMPLEMENTED; these are test specifications, not executed tests. Base of this final expansion: `e4b799487165a9685f0061e0f118c6a8680dcf72`. Inspect actual current HEAD to obtain the final commit. No existing source code was removed or modified; original GDD/ROADMAP/ARCHITECTURE/DECISIONS retained.
+
+Continuation contract: read [MASTER_GDD](docs/MASTER_GDD.md) and the relevant 47-system index; all original requirements and pending ADRs remain. The exact prior 47-filename list from earlier discussion was unavailable; the thematic organization follows GDD/ROADMAP coverage. The thematic language is Russian with English identifiers, and original GDD retained in English.
+
+ONE next action: create P0 runnable deterministic C++20 core with pinned CMake/CTest, SimClock Gregorian date, typed CommandBus and versioned snapshot roundtrip, plus minimal pinned Godot 4 date/country wizard. Verify actual Windows/Linux builds and tests; record file paths and exact evidence in this handoff. Do not mark milestones complete from documentation or invent historical data/Steam test results.

@@ -12,8 +12,6 @@
 
 readiness=min(staffFill,equipFill,supply)×training×condition, 0..1.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -78,7 +76,7 @@ Personnel training and materiel are separate constraints; disbanded unit archive
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-26-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-26-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Военная организационная структура — игровые абстракции
 
@@ -95,3 +93,103 @@ Assembly path: select template → determine personnel and equipment requirement
 | readiness | bounded aggregate | min fill×training×condition |
 Example staff .8, equip .9, supply .7, training .75, condition .9 → min=.7, readiness .4725 before rounding. This is a game score, not actual readiness assessment. Do not add real unit locations/weapon details without source and safe abstraction. Logistics requirement per period based on template generic supply categories (civilian goods, spare parts, fuel game unit), route graph warehouse capacity. Assignments held physically in unit locator, not freely marketable. Reassign parent checks same owner, no cycle, role authority; moving unit generic region progress uses abstract order, no real path optimization.
 Dissolve disposition releases staff to eligible cohort and equipment to valid storage, damaged/retired separately; active order canceled according to policy, WIP service tracked. Count before/after personnel and items conservation. Unit removal cheat still logs explicit disposal. UI OOB tree filters branch/formation, readiness breakdown, required/assigned stock, service queue, legal order availability, supply bottleneck. Tests missing personnel, double assign, wrong owner, hierarchy cycle, partial assembly, training no supply, maintenance bound, disband repeated, storage full on return, save while forming.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-26-G01 | Template needs100 staff/10 equipment, availability80/10 full-only. | Unit.Assemble. | Rejected; no personnel or equipment consumed. |
+| SZ-26-G02 | Readiness staff.8/equip.9/supply.7/train.75/condition.9. | Compute view. | .4725 before defined rounding; all inputs bounded. |
+| SZ-26-G03 | Formation A parent B, B child of A proposed. | Reassign creating cycle. | Denied with cycle reason, original tree intact. |
+| SZ-26-G04 | Unit holds10 equipment (2 damaged), personnel100. | Dissolve then repeat. | Return appropriate stock/personnel once; damaged separate. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-26-P01: Unit.DefineTemplate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "templateId": "fixture:unit_definetemplate_templateid_new",
+  "roles": {
+    "logistics": 1
+  },
+  "staff": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-26-P01-01 | `templateId: Id` | ID ref (common contract) | MISSING_FIELD | reuse same ID with changed payload → ID_CONFLICT | — |
+| SZ-26-P01-02 | `roles: Map` | bounded string-keyed object with action-specific typed values | MISSING_FIELD | `[]` → BAD_TYPE; `{"unknown":null}` → UNKNOWN_FIELD or BAD_VALUE | — |
+| SZ-26-P01-03 | `staff: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-26-P02: Unit.Assemble
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "templateRef": "fixture:unit_assemble_templateref_existing",
+  "region": "fixture:unit_assemble_region_existing",
+  "count": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-26-P02-01 | `templateRef: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_assemble_templateref_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-26-P02-02 | `region: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_assemble_region_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-26-P02-03 | `count: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-26-P03: Unit.Reassign
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "unitId": "fixture:unit_reassign_unitid_existing",
+  "parentId": "fixture:unit_reassign_parentid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-26-P03-01 | `unitId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_reassign_unitid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-26-P03-02 | `parentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_reassign_parentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-26-P04: Unit.Train
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "unitId": "fixture:unit_train_unitid_existing",
+  "hours": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-26-P04-01 | `unitId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_train_unitid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-26-P04-02 | `hours: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-26-P05: Unit.Dissolve
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "unitId": "fixture:unit_dissolve_unitid_existing",
+  "disposition": "fixture:unit_dissolve_disposition_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-26-P05-01 | `unitId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_dissolve_unitid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-26-P05-02 | `disposition: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:unit_dissolve_disposition_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

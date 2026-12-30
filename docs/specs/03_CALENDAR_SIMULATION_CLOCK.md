@@ -12,8 +12,6 @@
 
 Leap(y)=y mod4=0∧(y mod100≠0∨y mod400=0); tick=i64 seconds; order=(tick,phase,sequence,id).
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -63,7 +61,7 @@ At a phase boundary, commands due in current phase have stable sequence order; c
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-03-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-03-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Календарные таблицы, фазы и правила планировщика
 
@@ -85,3 +83,59 @@ At a phase boundary, commands due in current phase have stable sequence order; c
 Периодические задачи разделить: короткие игровые команды на boundary; производство и доставка по часам/дням; рынок и труд по дням; бюджетный отчет по месяцам; демографический пересчет по годам. Не пересчитывать 200 стран каждый UI frame. При fast-forward выбрать следующий значимый boundary, но нельзя пропускать scheduled due events. Если dueTick превышает targetTick, его не исполнить. Для долгих шагов проверять overflow signed i64, отрицательное duration запрещено, повторный target равен no-op.
 Скорости настраиваются профилем: paused, realtime-like, minute, hour, day, week per wall-second; конкретные множители — балансные настройки, а не обещанная производительность. Сервер показывает requested/effective speed и процент отставания. При перегрузке снижается реальный темп, не качество результатов. Heartbeat/reconnect работают в паузе; game tick не зависит от latency.
 Acceptance: начать 1999-12-31, запланировать три разных события на 2000-01-01, сохранить перед полуночью, загрузить и пройти boundary двумя способами; event IDs, ledger, nextDueTick, hash одинаковы. Недельный ускоренный шаг равен семи дневным. Дедлайн на 29 февраля правильно обработан для 2000 и 2100. Несанкционированная попытка менять speed не изменяет ни tick, ни queued events.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-03-G01 | Календарь 1999-12-31, три события на 2000-01-01 разных phase. | Advance точно до midnight, save, повторный advance до same tick. | Три события в правильном порядке один раз, второй advance no-op. |
+| SZ-03-G02 | Событие due через 1 tick, симуляция paused. | Heartbeat 60 wall seconds, отправка допустимого UI query. | Tick и event pending unchanged; сессия жива. |
+| SZ-03-G03 | 1999-12-25→2000-01-01, ежедневные начисления по 10. | Ветка A семь дневных шагов; B один недельный. | Обе начисляют одинаковое число событий и equal hash. |
+| SZ-03-G04 | Начало 2100-02-28, next monthly event. | Advance March; попытаться создать 2100-02-29. | Дата следующего дня 03-01; invalid leap rejected без исправления. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-03-P01: Calendar.Validate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "date": "2000-02-29"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-03-P01-01 | `date: Date` | ISO YYYY-MM-DD; valid Gregorian date; campaign range when relevant | MISSING_FIELD | `2100-02-29` → INVALID_DATE; `2222-13-01` → INVALID_DATE | — |
+
+### SZ-03-P02: Clock.SetSpeed
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "speedId": "fixture:clock_setspeed_speedid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-03-P02-01 | `speedId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:clock_setspeed_speedid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-03-P03: Scheduler.AdvanceTo
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "targetTick": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-03-P03-01 | `targetTick: i64` | i64 exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | — |
+

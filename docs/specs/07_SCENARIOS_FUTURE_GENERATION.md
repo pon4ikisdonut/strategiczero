@@ -12,8 +12,6 @@ Bookmarks 1955,1962,1983,1991,1994,2000,2010,2020 и проверенная со
 
 futureSeed=Hash(worldSeed,baseHash,year,domain); annual transition uses bounded models and same ledgers.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -63,7 +61,7 @@ A procedural future may inherit known base facts but projected values have separ
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-07-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-07-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Генерация будущего, сценарные патчи и воспроизводимость
 
@@ -82,3 +80,74 @@ Projection manifest: observedBaseDate, baseSnapshotHash, targetDate, worldSeed, 
 | 2222-12-31 | final valid future start |
 | different mod hash | generation cache miss |
 | same seed and generator | exact final hash |
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-07-G01 | Bookmark 1990, событие Jan1 1991, старт Dec31 1990. | Materialize до события; после старта пройти год без forced historical event. | Снимок до события; история может ветвиться, событие не обязано случиться. |
+| SZ-07-G02 | BaseHash H, seed7, target 2222, model M. | Generate twice, затем seed8. | Первый и второй hash одинаковы, третий может отличаться; все projections fictional. |
+| SZ-07-G03 | Preview target 2027 с lock L1, затем mod lock L2. | Materialize старый previewHash. | Stale reject, новый preview сообщает fiction и новый lock. |
+| SZ-07-G04 | Future generator встречает недоступную технологию prereq. | Создать следующий annual step. | Не unlock автоматически; либо выполняются canonical requirements, либо tech locked. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-07-P01: Scenario.Preview
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "date": "2000-02-29",
+  "seed": 7
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-07-P01-01 | `date: Date` | ISO YYYY-MM-DD; valid Gregorian date; campaign range when relevant | MISSING_FIELD | `2100-02-29` → INVALID_DATE; `2222-13-01` → INVALID_DATE | — |
+| SZ-07-P01-02 | `seed: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+
+### SZ-07-P02: Scenario.Materialize
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "previewHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "patches": [
+    {
+      "op": "update",
+      "target": "fixture:scenario_materialize_patches",
+      "expectedHash": "fixture:old_hash",
+      "value": "fixture:typed_value"
+    }
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-07-P02-01 | `previewHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+| SZ-07-P02-02 | `patches: Typed[]` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-07-P03: Scenario.GenerateFuture
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "baseId": "fixture:scenario_generatefuture_baseid_existing",
+  "date": "2000-02-29",
+  "seed": 7
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-07-P03-01 | `baseId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:scenario_generatefuture_baseid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-07-P03-02 | `date: Date` | ISO YYYY-MM-DD; valid Gregorian date; campaign range when relevant | MISSING_FIELD | `2100-02-29` → INVALID_DATE; `2222-13-01` → INVALID_DATE | — |
+| SZ-07-P03-03 | `seed: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | — |
+

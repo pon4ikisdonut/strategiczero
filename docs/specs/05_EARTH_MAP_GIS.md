@@ -12,8 +12,6 @@ WGS84, плоская карта/глобус, temporal polygons, terrain, river
 
 LOD выбирает наиболее грубую геометрию с error≤threshold; площадь геодезическая; adjacency по топологии.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -71,7 +69,7 @@ Resolve geometry version separately from political control; changing title need 
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-05-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-05-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Пространственная модель, слои и QA геометрии
 
@@ -94,3 +92,91 @@ Resolve geometry version separately from political control; changing title need 
 Слои имеют metadata unit/category, validity date, coverage, min/max scale, legend, opacity, viewPolicy и display-order. Видимость вычисляется серверной проекцией; закрытый объект не отправляется как тайл, метка, tooltip, search hit или скрытый heatmap scalar. UI может хранить локальный layout, но не mutable authoritative geometry.
 Координаты WGS84 longitude/latitude decimal degrees. Валидный lat −90..90, lon normalize по принятому контракту. Геодезическую площадь sanity-check по синтетической геометрии и известной проекции; для вычислений нельзя использовать screen pixel area. LOD выбирается по screen-space error, сохраняет топологически критические участки. Ключ tile cache: content hash, geometry revision, projection, zoom, x/y, view policy; смена исторической даты или доступа инвалидирует нужный кеш. UI selection сохраняет stable ID при смене projection, зуме и языке. Если точные данные города отсутствуют, агрегация региональная с явным статусом, не выдумывать координату.
 Набор пространственных тестов: multipart island, donut polygon с анклавом, общая граница-сегмент, касание в точке, antimeridian, полярная область, self-intersection, отсутствующий CRS, неверное кольцо, очень маленький остров. Проверить pick в обоих projection, neighbor graph без self-edge, сохранение ID при generalized rendering, смену дат, невозможность выбора закрытого объекта. Измерить загрузку тайлов и FPS на нескольких масштабе, не обещать 60fps до замера.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-05-G01 | Synthetic polygon antimeridian, enclave и остров. | Pick долготы179/-179, клик на enclave, переключение globe. | Обе стороны одного feature, анклав выделен отдельно, ID persistent. |
+| SZ-05-G02 | Два региона соприкасаются в точке, третий общей границей. | Build adjacency. | Ребро только общей границы; инфраструктурный bridge отдельный edge. |
+| SZ-05-G03 | Закрытый слой имеет один объект и агрегированную метрику. | Neutral viewer query tile/search/pick. | Ни label, ни heat scalar, ни raw ID не попадают в результат. |
+| SZ-05-G04 | Геометрия rev1 до boundary, rev2 после; open cache rev1. | SelectDate rev2 и тот же viewport. | Cache key меняется, старые политические полигоны не отображаются. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-05-P01: Geo.Import
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "datasetId": "fixture:geo_import_datasetid_existing",
+  "crs": "EPSG:4326"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-05-P01-01 | `datasetId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:geo_import_datasetid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-05-P01-02 | `crs: Code` | registered CRS code | MISSING_FIELD | `INVALID:999` → UNKNOWN_CRS | Explicit valid transformation and unit required before GIS import. |
+
+### SZ-05-P02: Map.SelectDate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "date": "2000-02-29",
+  "layerId": "fixture:map_selectdate_layerid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-05-P02-01 | `date: Date` | ISO YYYY-MM-DD; valid Gregorian date; campaign range when relevant | MISSING_FIELD | `2100-02-29` → INVALID_DATE; `2222-13-01` → INVALID_DATE | — |
+| SZ-05-P02-02 | `layerId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:map_selectdate_layerid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-05-P03: Map.Pick
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "point": {
+    "lon": 30,
+    "lat": 50
+  },
+  "layers": [
+    "political"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-05-P03-01 | `point: GeoPoint` | bounded decimal degrees lon/lat with declared CRS | MISSING_FIELD | `{"lon":30,"lat":91}` → COORD_OUT_OF_RANGE; `{"lat":50}` → MISSING_FIELD | Use synthetic map geometry fixture, not operational coordinates or mapping to real targeting. |
+| SZ-05-P03-02 | `layers: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["political","political"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-05-P04: Map.SetViewport
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "projection": "flat",
+  "zoom": "0.25",
+  "center": {
+    "lon": 30,
+    "lat": 50
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-05-P04-01 | `projection: Enum` | closed registry enum, case-sensitive; declared allowed values flat, globe | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+| SZ-05-P04-02 | `zoom: Ratio` | positive finite view scale, clamp at UI settings | MISSING_FIELD | `-0.01` → RANGE; `NaN` → BAD_TYPE | View projection only, no authoritative game math. |
+| SZ-05-P04-03 | `center: GeoPoint` | bounded decimal degrees lon/lat with declared CRS | MISSING_FIELD | `{"lon":30,"lat":91}` → COORD_OUT_OF_RANGE; `{"lat":50}` → MISSING_FIELD | Use synthetic map geometry fixture, not operational coordinates or mapping to real targeting. |
+

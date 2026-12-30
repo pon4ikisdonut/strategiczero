@@ -12,8 +12,6 @@
 
 Δprogress=min(materialFrac,laborFrac,budgetFrac,capacityFrac)×work; capacityEffective=capacity×condition.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -72,7 +70,7 @@ Cancellation releases unused materials only; spent inputs are sunk costs with ex
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-18-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-18-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Объекты, земельные участки, стройка и эксплуатация
 
@@ -92,3 +90,81 @@ Construction work = min(material, labor, funding, utility, site condition compon
 Infrastructure contributes graph edge/nodal capacity and services. Bridge/rail/port/airport water/generic transport assets, grid nodes and warehouses have condition, nominal capacity, operating costs, maintenance due and owner/control. Effective capacity nominal×condition×availability. Degradation from usage and missed maintenance via bounded game rules; no real engineering design. Upgrade creates phased project with compatibility and downtime, not instant capacity. Removal checks dependent shipments and demands; reroute or waiting states, no teleport.
 Construction planner UI: potential sites map, permit/land use compatibility, cost and material/labor forecast, existing utility/transport access, phase progress, reserve versus spent, conditions, ETA and blockers. In inspection report, explain pass/fail with measurable checklist. Asset inspector shows throughput, condition, maintenance cost, associated routes and services. Time warp advances every phase event in order.
 Tests: same site double reservation, invalid permit, permit expiry mid-project, 0 steel, 0 qualified labor, outage, partial funding, canceled WIP, inspection failure, repeated commissioning idempotent, capacity zero after retirement and active shipment delayed, load mid-construction preserves consumed and reserve amounts.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-18-G01 | Project requires100 work, materials60, labor40, funding100, utilities80. | Advance phase. | ≤40 work performed, consumed inputs exactly mapping, remainder60. |
+| SZ-18-G02 | One free Site, two proposals same footprint. | Reserve both. | One succeeds; other blocked occupied, no duplicated structure. |
+| SZ-18-G03 | Inspection passed, repeated Commission same event. | Apply twice, reload. | Exactly one asset ID and capacity. |
+| SZ-18-G04 | Infrastructure retired with active shipment dependent route. | Retire and advance shipment. | Future route revalidated/delayed; cargo preserved, not teleported. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-18-P01: Construction.SelectSite
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "regionId": "fixture:construction_selectsite_regionid_existing",
+  "templateId": "fixture:construction_selectsite_templateid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-18-P01-01 | `regionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_selectsite_regionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-18-P01-02 | `templateId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_selectsite_templateid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-18-P02: Construction.Reserve
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "projectId": "fixture:construction_reserve_projectid_existing",
+  "trancheId": "fixture:construction_reserve_trancheid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-18-P02-01 | `projectId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_reserve_projectid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-18-P02-02 | `trancheId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_reserve_trancheid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-18-P03: Construction.Advance
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "projectId": "fixture:construction_advance_projectid_existing",
+  "work": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-18-P03-01 | `projectId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_advance_projectid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-18-P03-02 | `work: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-18-P04: Construction.Commission
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "projectId": "fixture:construction_commission_projectid_existing",
+  "inspectionId": "fixture:construction_commission_inspectionid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-18-P04-01 | `projectId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_commission_projectid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-18-P04-02 | `inspectionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:construction_commission_inspectionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

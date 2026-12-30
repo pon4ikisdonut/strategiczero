@@ -12,8 +12,6 @@
 
 ViewModel=project(authorizedView,locale,filters); UI state separate from world hash.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -73,7 +71,7 @@ Accessibility and localization can change rendering but not calculations, permis
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-40-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-40-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Командный интерфейс, окна, ошибки и доступность
 
@@ -101,3 +99,91 @@ Original dark professional map-first layout: topbar date/time controls, treasury
 | Save/Replay/Settings | version and compatibility | save/load/settings |
 Viewmodel carries authorized entity IDs, revision, unit/period, confidence, locale keys, action descriptors and denial reasons. UI never mutates authoritative stock optimistically; pending state until Ack, refresh revision after rejection, no automatic retry with new transaction semantics. For query no command capability needed except visibility. Search and sorting scoped to allowed data. Background task long generation shows progress, cancel before commit; modal previews financial/physical/legal effects. Unknown uses explicit marker and tooltip, not zero. Stale view warning and refresh state distinct from empty result. All texts localizable EN/UK/RU, keys namespaced, placeholder type and plurality validated, fallback EN with diagnostic, no translating stable IDs. Dates localized display but UTC simulation retained.
 Accessibility: remappable controls including console, keyboard navigation, focus order, contrast and colorblind patterns in maps, font scaling at 100/125/150%, resizable table columns, no color-only state labels, reduced motion option, clear errors/status and confirmation for destructive edits. Dock windows across monitors; if monitor disconnected clamp to visible bounds, restore layout/reset. UI target 1080p and smaller/resizable with responsive panels, measured not promised. Test keyboard navigation new campaign→factory order→save, colorblind layer distinguishes sovereignty/control/claim, 150% font no clipped essential controls, locale changes don't alter hashes, missing localized key fallback, denied command status, reconnect refresh, no secret field in viewmodel/search/cache, UI screenshot/actual run evidence.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-40-G01 | User with no treasury capability opens finance window via shortcut. | Open and submit expense. | Allowed read only if visible, intent denied; no secret fields. |
+| SZ-40-G02 | Pending production command later rejected shortage. | UI submit and receive result. | Pending→rejected with reason, no optimistic stock output. |
+| SZ-40-G03 | Switch EN→UK→RU while selected entity ID and tick fixed. | Refresh view, save layout. | Strings change; IDs, UTC and world hash unchanged. |
+| SZ-40-G04 | 150% font, colorblind option, disconnect secondary monitor. | Open essential wizard and docked inspector. | Controls reachable, patterns distinguish layers, window returns onscreen. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-40-P01: UI.OpenWindow
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "windowId": "fixture:ui_openwindow_windowid_existing",
+  "ref": "fixture:ui_openwindow_ref_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-40-P01-01 | `windowId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ui_openwindow_windowid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-40-P01-02 | `ref: Id?` | ID ref (common contract) | optional absent/null | `fixture:ui_openwindow_ref_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-40-P02: UI.SubmitIntent
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "actionId": "fixture:ui_submitintent_actionid_existing",
+  "payload": {
+    "lineId": "fixture:line",
+    "recipeRef": "fixture:recipe",
+    "qty": "4"
+  },
+  "revision": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-40-P02-01 | `actionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ui_submitintent_actionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-40-P02-02 | `payload: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+| SZ-40-P02-03 | `revision: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-40-P03: UI.SaveLayout
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "layout": {
+    "panels": [
+      {
+        "windowId": "fixture:economy",
+        "dock": "left"
+      }
+    ],
+    "scale": "1.25"
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-40-P03-01 | `layout: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-40-P04: UI.SetLocale
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "locale": "en"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-40-P04-01 | `locale: Enum` | closed registry enum, case-sensitive; declared allowed values en, uk, ru | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+

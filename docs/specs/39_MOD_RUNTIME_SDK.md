@@ -12,8 +12,6 @@ MVP декларативный контент; позже limited Lua, no OS/net
 
 budget=min(instructions,tickBudget,heapCap); stream=Hash(modId,eventId).
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -71,7 +69,7 @@ No time, files, OS, sockets or native plugins; budget failure cannot leave parti
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-39-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-39-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Mod SDK, декларативные события и скриптовый sandbox
 
@@ -88,3 +86,103 @@ MVP моддер задает data-driven records через JSON/TOML schema; e
 Invocation limits instructions, nesting, heap bytes, output intents, per-tick budget, state size. Choose exact values from profiling ADR. Deterministic budget counts interpreted work, not elapsed time. Termination trap produces error and discards staged outputs and staged state, not half-applied command list. If handler returns multiple intended atomic operations, bus executes a validated transaction group or rejects; declared independent events explicit. Script builds context by scope/role (even bots/mod events), no omniscient access. Registry checks script hash and API version; rejected addon not active. No shell code in config.
 PersistedModState version, mod namespace, typed data, content hash. Save includes per-mod schemas, RNG counters and serialized state with bounds. Migration function deterministic pure transform in staging from old version, no OS/network or side effects. If unsupported version/migration error, preserve original save and report. Missing state handled declared default or error, never silent arbitrary repair. SDK guides schema extension, stable ID convention, dependency resolution, localization placeholders, provenance and license, test harness seed/fixtures. Debug event trace only authorized local/admin context.
 Tests bounded trigger nesting, unsupported opcode, forbidden access attempt, endless loop/instruction limit, memory cap, too many intents, bad output type, transaction failure no partial mutation, state serialization rejects function, RNG same seed/context, mod migration twice equal, unknown API version, script failure graceful disable/report according policy, no untrusted native binary package. CLI exit codes distinct schema/dependency/license/security/runtime, machine-readable report and human summary; scripts optional and no requirement for base game logic.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-39-G01 | Declarative event contains unsupported raw script effect. | ModSDK.DefineEvent. | Schema rejects, no execution. |
+| SZ-39-G02 | Later sandbox script exceeds logical instruction budget after staged output. | Invoke. | Abort, no partial intents/state persisted. |
+| SZ-39-G03 | Two contexts same mod/event/seed/counter. | Random and Persist then reload. | Deterministic values and typed state match. |
+| SZ-39-G04 | Migration unsupported from schema1→4. | Migrate staging. | Failure report, original save intact. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-39-P01: ModSDK.DefineEvent
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "definition": {
+    "id": "fixture:example_event",
+    "trigger": {
+      "metric": "fixture:availability",
+      "op": "gte",
+      "value": "1"
+    },
+    "choices": [
+      {
+        "id": "ack",
+        "effects": []
+      }
+    ]
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-39-P01-01 | `definition: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-39-P02: ModRuntime.Invoke
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "moduleId": "fixture:modruntime_invoke_moduleid_existing",
+  "entrypoint": "fixture:modruntime_invoke_entrypoint_existing",
+  "context": {
+    "eventId": "fixture:event",
+    "tick": 1,
+    "viewRef": "fixture:authorized_view",
+    "budget": 100
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-39-P02-01 | `moduleId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:modruntime_invoke_moduleid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-39-P02-02 | `entrypoint: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:modruntime_invoke_entrypoint_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-39-P02-03 | `context: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-39-P03: ModRuntime.Persist
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "modId": "fixture:modruntime_persist_modid_existing",
+  "values": {
+    "counter": 1
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-39-P03-01 | `modId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:modruntime_persist_modid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-39-P03-02 | `values: Map` | bounded string-keyed object with action-specific typed values | MISSING_FIELD | `[]` → BAD_TYPE; `{"unknown":null}` → UNKNOWN_FIELD or BAD_VALUE | — |
+
+### SZ-39-P04: ModSDK.Migrate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "modId": "fixture:modsdk_migrate_modid_existing",
+  "from": 1,
+  "to": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-39-P04-01 | `modId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:modsdk_migrate_modid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-39-P04-02 | `from: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+| SZ-39-P04-03 | `to: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+

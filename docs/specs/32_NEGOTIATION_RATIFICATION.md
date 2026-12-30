@@ -12,8 +12,6 @@ Offer→counter→sign→ratify→effective→monitor→dispute/amend/withdraw/t
 
 offerUtility=benefit−cost−risk+trust; compliance=fulfilled/due (n/a if 0); signed hash required.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -94,7 +92,7 @@ Signed revision hash ties every ratification to exact text; disputes and outstan
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-32-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-32-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Многосторонние переговоры, юридические стадии и исторический сценарий
 
@@ -104,3 +102,137 @@ Example: A/B propose consultation plus aid, C witness. A signs rev1; B counterof
 Offer utility: normalize benefit, expected cost, domestic approval risk, cooperation/trust, portfolio opportunity cost, reputation and uncertainty. Agents can accept, counter, decline, request explanation, wait or mediate. Cost uncertainty prevents promises impossible in budget, but future obligation can be approved under explicit financing plan. AI no omniscient access. Redline UI shows changes in legal text and typed costs, affected party, deadlines and impact; branching counters coexist, no overwritten history. Deadline reached while paused? Simulation deadline doesn't advance during pause. Race simultaneous counters deterministic order/branches. Amendment after activation requires new approved revision and migration of outstanding obligations; don't double-create same due event.
 Dispute procedure: claimant submits evidence, standing and clause checked; respondent answer/contest; if mediation agreed create proposal; arbitration panel per treaty authority produces award within permitted scope; new obligation records award; unresolved state remains. Evidence not same as final determination. Monitoring reports compliant/partial/uncertain/breached, with observer access and known facts; do not expose secret treaty conditions to unrelated players.
 UI negotiation inbox, summit participants, comparison, signatures, ratification queue, effective date calendar, monitor/inspection and dispute timeline, withdraw cost preview. Acceptance tests: expired offer signature rejected; party changed rev hash; witness cannot sign as party; one parliamentary ratification missing; duplicate activation; secret clause absent in neutral serialization; two counters branch; conditional trigger fires once; partial delivery; withdrawal before effective classified refusal; outstanding debt after exit; replay/save in each legal phase.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-32-G01 | A/B sign rev2, A ratified, B pending, effective date passed. | Activate then B ratifies and Activate. | First no effect; second emits one obligation per clause. |
+| SZ-32-G02 | Delivery60/100, monitor partial, arbitration initiated. | Submit report, open dispute, award. | 40 outstanding; award separate, no duplicate prior delivery. |
+| SZ-32-G03 | Treaty exit notice, surviving compensation200. | Withdraw at date. | Future duties stop by rules, surviving payment remains. |
+| SZ-32-G04 | Political assurance document scenario 1994, alternate branch. | View legal type and compare collective defense fixture. | Distinct obligations, historical/source label vs fictional choices; no automatic defense trigger. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-32-P01: Negotiation.Offer
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "revisionId": "fixture:negotiation_offer_revisionid_existing",
+  "recipients": [
+    "fixture:party_b"
+  ],
+  "deadline": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P01-01 | `revisionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:negotiation_offer_revisionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P01-02 | `recipients: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["fixture:party_b","fixture:party_b"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+| SZ-32-P01-03 | `deadline: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+
+### SZ-32-P02: Negotiation.Counter
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "negotiationId": "fixture:negotiation_counter_negotiationid_existing",
+  "newRevision": "fixture:negotiation_counter_newrevision_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P02-01 | `negotiationId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:negotiation_counter_negotiationid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P02-02 | `newRevision: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:negotiation_counter_newrevision_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-32-P03: Treaty.Sign
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "partyId": "fixture:treaty_sign_partyid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P03-01 | `hash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+| SZ-32-P03-02 | `partyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_sign_partyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-32-P04: Treaty.Ratify
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "treatyId": "fixture:treaty_ratify_treatyid_existing",
+  "instrumentId": "fixture:treaty_ratify_instrumentid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P04-01 | `treatyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_ratify_treatyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P04-02 | `instrumentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_ratify_instrumentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-32-P05: Treaty.Activate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "treatyId": "fixture:treaty_activate_treatyid_existing",
+  "tick": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P05-01 | `treatyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_activate_treatyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P05-02 | `tick: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+
+### SZ-32-P06: Treaty.SubmitReport
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "obligationId": "fixture:treaty_submitreport_obligationid_existing",
+  "evidence": "fixture:treaty_submitreport_evidence_existing",
+  "status": "fulfilled"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P06-01 | `obligationId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_submitreport_obligationid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P06-02 | `evidence: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_submitreport_evidence_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P06-03 | `status: Enum` | closed registry enum, case-sensitive; declared allowed values fulfilled, partial, uncertain, breached | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+
+### SZ-32-P07: Treaty.Withdraw
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "treatyId": "fixture:treaty_withdraw_treatyid_existing",
+  "partyId": "fixture:treaty_withdraw_partyid_existing",
+  "notice": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-32-P07-01 | `treatyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_withdraw_treatyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P07-02 | `partyId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:treaty_withdraw_partyid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-32-P07-03 | `notice: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+

@@ -12,8 +12,6 @@
 
 weightedYes=Σ eligible yes weights; quorum and veto separately; fund=dues+grants−spent.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -78,7 +76,7 @@ Dues owed before exit remain unless charter cancels them; votes record membershi
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-33-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-33-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Организации, уставы, общие рынки и институты
 
@@ -96,3 +94,105 @@ Organization charter typed structure: founding parties, legal status, headquarte
 Weighted voting uses eligibility snapshot at ballot opening or declared charter policy. Example three members weights3,2,1, total6, 2/3 threshold=4; yes3+1=4 passes threshold if quorum met and no authorized veto. Veto separate right and type, not universal for every member. Abstain/absent separate. Admission request cannot create voting rights until effective membership. Exit date changes future eligibility, not historic records. Dues owed before exit remain unless explicit clause. Observers receive public/authorized views, not votes.
 Fund is separate account/currency, inflow from accepted dues/grants; expenditure requires motion and reserve. National appropriations cannot be spent simply by organization without valid contribution. Common currency/market optional institution: define currency ID, FX/clearing, eligible trade scope, common tariff rule, membership eligibility, transition plan; can't merge cash balances on membership automatically. Joint research allocates labs/work/cost shares and rights through canonical research system. Collective defense obligation is explicit fictional legal tag, no real military operations. Shared treaty and organization membership independent: exiting one doesn't silently invalidate all bilateral agreements.
 Headquarters relocation through valid resolution and host consent; no ownership transfer by default. Dissolution settlement allocates assets, unpaid debts, archive, pending motions; not disappear balances. Bots propose and join organizations using same treaty/utility models and bounded information. UI institution directory, charter designer, membership applications, vote panel with threshold/veto, dues invoice/payment, shared projects, legal/fund inspector, exit preview. Tests failed quorum despite majority, unauthorized veto, repeated dues invoice, defaulted dues, member exit mid-vote according rule, shared project insufficient funds, common currency not duplicated, dissolution settlement, secret motion permissions.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-33-G01 | Members weights3,2,1, yes3+1, threshold4, no veto. | Org.Vote then close. | Threshold met, quorum checked separately; outcome accepted if both. |
+| SZ-33-G02 | Member with veto scope only charter amendment. | Veto ordinary budget. | Denied scope; normal votes counted. |
+| SZ-33-G03 | Fund balance50, approved project amount70. | FundProgram. | Budget insufficiency, no national cash silently transferred. |
+| SZ-33-G04 | Member owes dues20 before effective exit. | EndMembership then view invoice. | Rights end on date, dues remain unless explicit cancel clause. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-33-P01: Org.Create
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "charterHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "founders": [
+    "fixture:party_a",
+    "fixture:party_b"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-33-P01-01 | `charterHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+| SZ-33-P01-02 | `founders: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["fixture:party_a","fixture:party_a"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-33-P02: Org.Apply
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "orgId": "fixture:org_apply_orgid_existing",
+  "countryId": "fixture:org_apply_countryid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-33-P02-01 | `orgId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_apply_orgid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-33-P02-02 | `countryId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_apply_countryid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-33-P03: Org.Vote
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "motionId": "fixture:org_vote_motionid_existing",
+  "memberId": "fixture:org_vote_memberid_existing",
+  "choice": "yes"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-33-P03-01 | `motionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_vote_motionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-33-P03-02 | `memberId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_vote_memberid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-33-P03-03 | `choice: Enum` | closed registry enum, case-sensitive; declared allowed values yes, no, abstain, veto | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+
+### SZ-33-P04: Org.AssessDues
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "orgId": "fixture:org_assessdues_orgid_existing",
+  "period": {
+    "start": "2000-02-01",
+    "end": "2000-03-01"
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-33-P04-01 | `orgId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_assessdues_orgid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-33-P04-02 | `period: Period` | typed nonempty interval [start,end), declared cadence | MISSING_FIELD | `{"start":"2000-03-01","end":"2000-02-01"}` → INVALID_INTERVAL | Close/query only appropriate past/current periods; no duplicate close and no unit mixing. |
+
+### SZ-33-P05: Org.EndMembership
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "memberId": "fixture:org_endmembership_memberid_existing",
+  "instrumentId": "fixture:org_endmembership_instrumentid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-33-P05-01 | `memberId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_endmembership_memberid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-33-P05-02 | `instrumentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:org_endmembership_instrumentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

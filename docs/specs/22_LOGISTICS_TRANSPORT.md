@@ -12,8 +12,6 @@
 
 available=capacity×condition−reserved; route cost=fees+delay+reliability penalty; flow≤min edge capacity.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -78,7 +76,7 @@ A capacity reservation is for a time period, not all future time; reroute retain
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-22-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-22-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Граф перевозок и распределение емкости во времени
 
@@ -97,3 +95,101 @@ Route quote возвращает ordered segment refs, projected departure/arriv
 | lost | qty adjustment through ledger | claim/report |
 Изменение border control/restriction/asset condition invalidates future access. At next boundary check path; completed segments remain history. Reroute must acquire replacement reservations before releasing usable old ones where possible; if route invalid and none replacement, release impossible future reservations and keep cargo in waiting location. No teleport. Loss event abstract qty≤remaining; record damaged/destroyed and insurance claim if contract, no precise military effects. Queue aging and priority prevent indefinite starvation per scenario policy.
 GUI route alternatives with mode, cost, ETA range, constraints; cargo inspector displays location milestone, remaining qty, reservations, delay cause; transport network view aggregate available/reserved by period, not secret detailed routes. Tests: directed edge, disconnected island, mode transfer, duplicate dispatch, late route revision, capacity race, closed border, destination full, partial loss, repeat loss, reroute rollback, save mid-transit, conservation by physical ledger.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-22-G01 | Route edges capacities120/80/100, reserved20/30/10. | Quote shipment70 for same windows. | Cap50; explicit partial or reject, not 70. |
+| SZ-22-G02 | Last edge reservation race after quote. | ReserveRoute all edges. | Atomic rollback; no earlier edge hold. |
+| SZ-22-G03 | Cargo10 transit; border access closes, alternative no capacity. | Reroute. | Waiting, qty10 persists, no instant relocation. |
+| SZ-22-G04 | Synthetic loss event L2 reducing cargo10 by2. | RecordLoss twice then arrive. | Remaining8, lost2 recorded once; arrival valid. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-22-P01: Logistics.Quote
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "source": "fixture:logistics_quote_source_existing",
+  "dest": "fixture:logistics_quote_dest_existing",
+  "qty": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-22-P01-01 | `source: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_quote_source_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P01-02 | `dest: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_quote_dest_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P01-03 | `qty: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-22-P02: Logistics.ReserveRoute
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "quoteId": "fixture:logistics_reserveroute_quoteid_existing",
+  "shipmentId": "fixture:logistics_reserveroute_shipmentid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-22-P02-01 | `quoteId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_reserveroute_quoteid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P02-02 | `shipmentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_reserveroute_shipmentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-22-P03: Logistics.Dispatch
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "shipmentId": "fixture:logistics_dispatch_shipmentid_existing",
+  "reserveId": "fixture:logistics_dispatch_reserveid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-22-P03-01 | `shipmentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_dispatch_shipmentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P03-02 | `reserveId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_dispatch_reserveid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-22-P04: Logistics.Reroute
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "shipmentId": "fixture:logistics_reroute_shipmentid_existing",
+  "quoteId": "fixture:logistics_reroute_quoteid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-22-P04-01 | `shipmentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_reroute_shipmentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P04-02 | `quoteId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_reroute_quoteid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-22-P05: Logistics.RecordLoss
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "shipmentId": "fixture:logistics_recordloss_shipmentid_existing",
+  "qty": "10",
+  "eventId": "fixture:logistics_recordloss_eventid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-22-P05-01 | `shipmentId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_recordloss_shipmentid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-22-P05-02 | `qty: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+| SZ-22-P05-03 | `eventId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:logistics_recordloss_eventid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

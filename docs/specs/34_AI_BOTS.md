@@ -12,8 +12,6 @@
 
 utility=Σweighted benefit−cost−risk; bounded candidate search; stable tie-break and seeded RNG; cadence by domain.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -80,7 +78,7 @@ Wall-clock timeout can stop scheduling but must not determine deterministic plan
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-34-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-34-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. AI планировщики, bounded search и стабильность симуляции
 
@@ -99,3 +97,99 @@ Utility scoring normalize each goal's unit: fiscal pressure, welfare, strategic 
 Bot difficulty changes planning horizon, risk tolerance, candidate budget, memory quality and delegation strategy. Never invisible subsidies, omniscient data or ignored authority. Memory record observation ID/time, subject, value, confidence, expiry; stale facts may guide risk cautiously, but unknown not true. Bot must not include private observations in diplomatic messages to unauthorized party. Hard mode tests exact view parity with human same permissions. Bots across 200 countries run bounded planner scheduler and report per-domain budget exhaustion. For multi-century simulation no accumulating outdated jobs, repeated rejected order loops, debt without buyer, free factory output.
 Delegation and AFK: seat disconnected status, server timeout, fallback mandate, AI plan authorization; when human reconnects, atomically revoke fallback controller, pending uncommitted intents revalidated. No double commands due to role overlap. AI explanation shows considered alternatives, selected action, score breakdown, unavailable resources and expected horizon; not expose hidden opponent state.
 Testing: identical seeds/lock/views/intent order produce equal hashes across speed modes and platforms; different personality may change decisions without invariant changes; bot cannot spend unavailable steel/cash; scarcity recovery scenario; treaty counteroffer and domestic rejection; cooldown oscillation; fallback race; 50,100,200-year synthetic runs with debt/stock conservation, event queue/memory growth, bounded price/support and failure reproducibility. Long-run instability is allowed as game outcome if caused by valid state, but overflow/negative inventory/unbounded memory are defects.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-34-G01 | Bot sees steel shortage, treasury insufficient, one cheap delay alternative. | AI.Plan and SubmitIntent. | Feasible delay/reprioritize, no steel minted. |
+| SZ-34-G02 | Hard and normal bots same country view revision and different budget. | Request AI.Observe. | Identical visible facts, planning choices may differ. |
+| SZ-34-G03 | Same seed, content, canonical view, candidate budget and ticks twice. | Plan/EvaluateOffer/submit series. | Same plan hashes/events independently of wall speed. |
+| SZ-34-G04 | Human disconnect, bot fallback; human reconnect while bot intent pending. | Resume actor and attempt pending bot submission. | One controller; stale bot grant denied, accepted prior events preserved. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-34-P01: AI.Observe
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "botId": "fixture:ai_observe_botid_existing",
+  "viewRevision": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-34-P01-01 | `botId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_observe_botid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P01-02 | `viewRevision: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-34-P02: AI.Plan
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "botId": "fixture:ai_plan_botid_existing",
+  "domain": "fixture:ai_plan_domain_existing",
+  "tick": 100
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-34-P02-01 | `botId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_plan_botid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P02-02 | `domain: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_plan_domain_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P02-03 | `tick: Tick` | Tick exact integral value; max 9223372036854775807; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 9223372036854775808 → OVERFLOW/RANGE | Deadline/target/event time checked against simulation UTC and phase, not wall time. |
+
+### SZ-34-P03: AI.SubmitIntent
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "planId": "fixture:ai_submitintent_planid_existing",
+  "index": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-34-P03-01 | `planId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_submitintent_planid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P03-02 | `index: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-34-P04: AI.EvaluateOffer
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "botId": "fixture:ai_evaluateoffer_botid_existing",
+  "revisionHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-34-P04-01 | `botId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_evaluateoffer_botid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P04-02 | `revisionHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+
+### SZ-34-P05: AI.SetDifficulty
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "botId": "fixture:ai_setdifficulty_botid_existing",
+  "profileId": "fixture:ai_setdifficulty_profileid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-34-P05-01 | `botId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_setdifficulty_botid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-34-P05-02 | `profileId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:ai_setdifficulty_profileid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

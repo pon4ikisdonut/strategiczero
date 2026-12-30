@@ -12,8 +12,6 @@
 
 Utility=Σ w_i·score_i−λ·risk; веса нормируются, рейтинг не является победой.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -62,7 +60,7 @@ None of the optional goals can terminate a free sandbox by default; a losing sta
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-01-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-01-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Целевые аудитории, дизайн цикла и границы продукта
 
@@ -78,3 +76,64 @@ None of the optional goals can terminate a free sandbox by default; a losing sta
 Игровой цикл: оценка ситуации → постановка цели → прогноз предложения → принятие решения компетентным органом → ресурсный резерв → исполнение → проверка результатов → пересмотр. Для каждой кнопки, которая меняет мир, показать юридический и ресурсный эффект до подтверждения; для чтения карты не требовать командного права. Важное отличие: неудовлетворенный спрос не поражение, дефицит бюджета не автоматический конец, смена правительства не restart. Игра за преемника сохраняет хронику предыдущего государства.
 Профиль кампании хранит выбранный набор целей, приоритеты каждого ведомства и режим делегирования. Цель процветания может использовать реальные игровые доходы и доступ к услугам, научное лидерство — набор технологий и лабораторий, устойчивый мир — длительность низкой напряженности и число действующих политических соглашений. Сравнивать только игровые показатели одной кампании. Не представлять индекс как современный рейтинг реальных стран. Скрытая цель другого игрока не показывается без разрешения.
 При проверке вертикального среза предложить игроку три разных пути (развить производство, дипломатический компромисс, делегировать AI) из одной и той же базы. Каждый должен использовать разные домены, иметь измеримый результат и не требовать консоли. После условной катастрофы пользователь видит продолжение: бюджет восстановления, доступность услуг, внешняя помощь, новый статус страны. Acceptance: завершение добровольной цели не отключает управление, observer может пройти годы, один и тот же seed при разном темпе дает сопоставимый результат.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-01-G01 | Выбрать мирную цель в синтетической стране с давлением 40, treasury100 и двумя производственными заказами. | Campaign.SetGoal на prosperity с весами .7/.3; пройти месяц; переключить на science. | Казна меняется только по реальным событиям; оба заказа продолжаются; goal utility изменился без выдачи бонуса. |
+| SZ-01-G02 | Страна A распадается на B/C, активы распределены settlement. | Выбрать ContinueAs B; затем открыть архив A. | B управляется, C остается автономной; история A видна как архив; общий актив не продублирован. |
+| SZ-01-G03 | Подключен Observer, мир достиг optional goal. | Продолжить симуляцию 12 месяцев. | Нет принудительного game over; observer не получает полномочий. |
+| SZ-01-G04 | Metric GDP unknown, остальные цели известны. | PinMetric, переключить язык и сортировку. | Unknown не ноль, UI layout не изменяет canonical hash. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-01-P01: Campaign.SetGoal
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "goalId": "fixture:campaign_setgoal_goalid_existing",
+  "weights": {
+    "prosperity": "0.70",
+    "science": "0.30"
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-01-P01-01 | `goalId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:campaign_setgoal_goalid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-01-P01-02 | `weights: Map` | bounded string-keyed object with action-specific typed values | MISSING_FIELD | `[]` → BAD_TYPE; `{"unknown":null}` → UNKNOWN_FIELD or BAD_VALUE | Require nonnegative values and exact normalized sum according rounding. |
+
+### SZ-01-P02: Campaign.ContinueAs
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "successorId": "fixture:campaign_continueas_successorid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-01-P02-01 | `successorId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:campaign_continueas_successorid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-01-P03: Dashboard.PinMetric
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "metricId": "fixture:dashboard_pinmetric_metricid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-01-P03-01 | `metricId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:dashboard_pinmetric_metricid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+

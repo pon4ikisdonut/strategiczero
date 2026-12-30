@@ -12,8 +12,6 @@
 
 batches=min_i floor(freeInput_i/BOM_i), floor(hours/labor),floor(MWh/energy),capacity,remaining; good+rejected=produced.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -86,7 +84,7 @@ Batch with 2 steel and 1 electronics plus 3 hours and 1 MWh: 10 steel,4 electron
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-20-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-20-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Рецепты, партия и очередь производства — полная цепочка
 
@@ -105,3 +103,116 @@ Order record: owner, factoryId,lineId, exactRecipeRef, targetQty, remaining, res
 Phases: forecast demand/backorders, select line and priority, reserve inputs and staff/energy/storage atomically, consume at start or milestones as documented, advance WIP by work units, generate generic seeded QC, allocate usable/damaged outputs, arrange receiving, update order counts, close. Maintenance reserves slots and reduces productive hours. Multiple orders share finite line/shift capacity. StopWip cancellation records consumed inputs and salvage; afterBatch cancellation finishes current batch then releases future reserve. After QC no storage means awaitingStorage; lot exists in output buffer with capacity and may block line, not generate again.
 Numeric fixture: 24kg steel, 8 electronics,16 hours,4 MWh permit two batches. Begin first: exactly12/4/8/2 consumed or allocated, one batch output4. Repeated finish with same event same IDs. If generic QC 3 good/1 damaged, total produced4, usable3, damaged1. After both batches total physical8. No material shortage in one category silently consumed others when atomic reserve fails. Add maintenance blocking second batch, check ETA. Save at queued, reserved, processing, QC and awaitingStorage, replay all to equal final hash.
 UI queue per factory: recipe version, target/completed usable/rejected, line setup, priority, ETA range, active work, required versus assigned inputs, shortage reason, expected output warehouse, cost actual/forecast. Drill into material ledger and energy allocation. Button pause/resume/cancel/reorder always submits typed intent and reports ack/refusal; preview only doesn't spend. Model factory site commission, staffing, repair/upgrade/decommission. Existing output lots survive recipe deprecation and line changes.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-20-G01 | Recipe4 carts needs12kg steel/4 electronics/8h/2 MWh; available24/8/16/4. | Reserve/start/finish two batches. | Eight outputs total; exact materials and flows accounted. |
+| SZ-20-G02 | Steel12 available, electronics0, all other inputs enough. | ReserveBatch. | No reservation of steel or labor orphan, order blocked missing electronics. |
+| SZ-20-G03 | Done processing4 items, QC3 usable+1 damaged, warehouse full. | Finish, retry, free space, receive. | Four units exist once in buffer; receiving does not recreate. |
+| SZ-20-G04 | Order canceled while batch WIP consumed inputs. | StopWip policy, repeated cancel. | Spent materials remain consumed; future reserve released once, salvage explicit. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-20-P01: Factory.ConfigureLine
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "lineId": "fixture:factory_configureline_lineid_existing",
+  "recipeRef": {
+    "id": "fixture:factory_configureline_reciperef",
+    "revision": 1
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P01-01 | `lineId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:factory_configureline_lineid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P01-02 | `recipeRef: VersionedId` | ID + positive immutable revision; no latest-version alias | MISSING_FIELD | `{"id":"fixture:factory_configureline_reciperef","revision":999}` → UNKNOWN_VERSION; revision 0 → RANGE | Fixture includes v1/v2 with different content hashes; ensure exact v1 is resolved. |
+
+### SZ-20-P02: Production.Enqueue
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "lineId": "fixture:production_enqueue_lineid_existing",
+  "recipeRef": "fixture:production_enqueue_reciperef_existing",
+  "qty": "10"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P02-01 | `lineId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_enqueue_lineid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P02-02 | `recipeRef: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_enqueue_reciperef_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P02-03 | `qty: Qty` | canonical Qty | MISSING_FIELD | `NaN` → BAD_NUMBER; `99999999999999999999999999999999` → OVERFLOW; negative → RANGE | — |
+
+### SZ-20-P03: Production.ReserveBatch
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "orderId": "fixture:production_reservebatch_orderid_existing",
+  "count": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P03-01 | `orderId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_reservebatch_orderid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P03-02 | `count: u32` | u32 exact integral value; max 4294967295; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 4294967296 → OVERFLOW/RANGE | — |
+
+### SZ-20-P04: Production.StartBatch
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "batchId": "fixture:production_startbatch_batchid_existing"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P04-01 | `batchId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_startbatch_batchid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+
+### SZ-20-P05: Production.FinishBatch
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "batchId": "fixture:production_finishbatch_batchid_existing",
+  "quality": "usable"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P05-01 | `batchId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_finishbatch_batchid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P05-02 | `quality: Enum` | closed registry enum, case-sensitive; declared allowed values usable, damaged, mixed | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+
+### SZ-20-P06: Production.Cancel
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "orderId": "fixture:production_cancel_orderid_existing",
+  "mode": "afterBatch"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-20-P06-01 | `orderId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:production_cancel_orderid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-20-P06-02 | `mode: Enum` | closed registry enum, case-sensitive; declared allowed values afterBatch, stopWip | MISSING_FIELD | `__unknown__` → UNKNOWN_ENUM; numeric ordinal not accepted | — |
+

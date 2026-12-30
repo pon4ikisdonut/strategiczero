@@ -12,8 +12,6 @@ Authoritative server, intents, sequence, ACK, filtered deltas/snapshots, hot joi
 
 accept=auth∧version∧lock∧ACL∧seq∧rateLimit; per-view checksum.
 
-Балансные коэффициенты, не заданные исходным GDD, являются предлагаемыми настройками игры; численные значения фиксируются в версионированном контенте с тестовыми fixtures, а не зашиваются в визуальный слой.
-
 ## 3. Сущности и схема данных
 
 Логические record definitions (не утвержденный wire format):
@@ -89,7 +87,7 @@ Handshake mismatch rejected before snapshot, ACL recheck every command; session 
 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
-Критерий готовности: все SZ-43-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+Критерий готовности: проверены тесты SZ-43-T и сценарии ниже, применим [общий gate](../MASTER_GDD.md#common-test-fixture-contract).
 
 ## 8. Протокол, роли и синхронизация авторитетного сервера
 
@@ -112,3 +110,126 @@ Hot join handshake first content parity/version/identity, then seat reservation 
 Reconnect: server issues time-limited actor-bound token, records last accepted seq; reauthenticate/validate current grants and world. Resume may reapply missing acks/deltas or full snapshot; duplicate intents idempotent. Revoked role not restored. AFK fallback controller assigned after timeout, returning human atomically takes role and old AI intents revalidated. Multiple users can manage different ministries same country, shared ledger reserves prevent races. Pause/speed votes per config (eligible seats/quorum/tie rule), wall heartbeat remains during pause.
 Security and resource limits: secure auth proof, no secrets in logs, reject unknown message kinds and unexpected state, rate-limit by session/identity, max pending intents, bounded snapshot chunks/delta buffers, disconnect abuse, structured mismatch without leaking data. Reconnect token opaque no public display. Administrative actions separate scoped capabilities. Connection errors never bypass server permissions. LAN/direct IP independent from Steam; offline no mandatory external service.
 Network fixtures: two clients equal lock, wrong protocol, differing one mod byte, invalid/expired auth proof, same ID same payload vs different, unauthorized economy role attempts defense order, stale revision resource conflict, secret clause absent from serialized byte fields, dropped delta, duplicate packet, mid-snapshot disconnect, reconnect after revoke, AI fallback race, pause during connection, oversized message, rate limiting, admin-only cheats. Metrics p50/p95 latency and bandwidth/delta size, tick lag and max clients 2–16 initial; 32+ only benchmark evidence. Full server integration saves and replay after two clients send validated actions.
+
+## 9. Сквозные сценарии проверки (новые synthetic fixtures)
+
+| Test ID | Начальное состояние | Действия | Проверяемый результат |
+|---|---|---|---|
+| SZ-43-G01 | Two clients same lock, authorized economy and diplomacy roles. | Connect, snapshot, each submits valid command. | Same authoritative ledger, filtered views differ per role. |
+| SZ-43-G02 | Client wrong content hash, malformed payload length. | Hello then rejected input. | No snapshot; bounded diagnostic, no allocation overflow. |
+| SZ-43-G03 | Client loses delta R→R+1, receives R+1→R+2. | Apply delta then resync. | Gap detection, snapshot refresh, correct view checksum. |
+| SZ-43-G04 | Reconnect token valid but role revoked while disconnected. | Resume, submit old intent. | Only current permitted view, old role denied, AI fallback handled. |
+
+## 10. Контракты параметров и отрицательные тесты
+
+Общие условия фикстур, коды ошибок и требования к изоляции тестов — [MASTER_GDD](../MASTER_GDD.md#common-test-fixture-contract).
+
+### SZ-43-P01: Net.Hello
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "protocol": "1.0.0",
+  "contentHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P01-01 | `protocol: Version` | declared protocol version structure | MISSING_FIELD | `unknown` → BAD_VERSION; incompatible valid version → VERSION_MISMATCH | Handshake checks compatibility before sending snapshot. |
+| SZ-43-P01-02 | `contentHash: Hash` | digest (hex proposal) | MISSING_FIELD | `xyz` → MALFORMED_HASH; valid different digest → HASH_MISMATCH | — |
+
+### SZ-43-P02: Net.Authenticate
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "sessionId": "fixture:net_authenticate_sessionid_existing",
+  "proof": "fixture:opaque_test_token"
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P02-01 | `sessionId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:net_authenticate_sessionid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-43-P02-02 | `proof: Opaque` | bounded opaque bytes/string; secured transport/auth verifier | MISSING_FIELD | `` → INVALID_PROOF; expired or wrong actor proof → AUTH_DENIED | Use synthetic verifier fixture—not a real credential; never echo token in log. |
+
+### SZ-43-P03: Net.GrantRole
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "actorId": "fixture:net_grantrole_actorid_existing",
+  "seatId": "fixture:net_grantrole_seatid_existing",
+  "permissions": [
+    "economy"
+  ]
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P03-01 | `actorId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:net_grantrole_actorid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-43-P03-02 | `seatId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:net_grantrole_seatid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-43-P03-03 | `permissions: Set` | bounded distinct typed IDs/enum values, canonicalize ordering | MISSING_FIELD | `["economy","economy"]` → DUPLICATE_MEMBER or explicit canonical policy; `["fixture:unknown"]` → UNKNOWN_REF | — |
+
+### SZ-43-P04: Net.Submit
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "seq": 1,
+  "cmdId": "fixture:net_submit_cmdid_new",
+  "payload": {
+    "kind": "Inventory.Reserve",
+    "payload": {
+      "resourceRef": "fixture:steel",
+      "qty": "2",
+      "purpose": "fixture:order"
+    }
+  }
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P04-01 | `seq: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Sequence checked against session window; retry uses cache. |
+| SZ-43-P04-02 | `cmdId: Id` | ID ref (common contract) | MISSING_FIELD | reuse same ID with changed payload → ID_CONFLICT | — |
+| SZ-43-P04-03 | `payload: Typed` | versioned typed schema | MISSING_FIELD | `raw_eval()` → BAD_TYPE; missing nested required field → MISSING_FIELD at nested path | — |
+
+### SZ-43-P05: Net.Subscribe
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "viewId": "fixture:net_subscribe_viewid_existing",
+  "lastRev": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P05-01 | `viewId: Id` | ID ref (common contract) | MISSING_FIELD | `fixture:net_subscribe_viewid_missing` → UNKNOWN_REF; foreign scope → REF_SCOPE_DENIED | — |
+| SZ-43-P05-02 | `lastRev: u64?` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | optional absent/null | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Compare against consistent authoritative revision; older valid integer may still be STALE_REVISION. |
+
+### SZ-43-P06: Net.Resume
+
+Положительный fixture payload (проект логической схемы; реальный digest/ID связывается тестовой фабрикой до вызова):
+
+```json
+{
+  "token": "fixture:opaque_test_token",
+  "lastAck": 1
+}
+```
+
+| Parameter case | Field / declared type | Encoding/range contract | Missing/null mutation | Additional negative mutation and expected diagnostic | Fixture notes |
+|---|---|---|---|---|---|
+| SZ-43-P06-01 | `token: Opaque` | bounded opaque bytes/string; secured transport/auth verifier | MISSING_FIELD | `` → INVALID_PROOF; expired or wrong actor proof → AUTH_DENIED | Use synthetic verifier fixture—not a real credential; never echo token in log. |
+| SZ-43-P06-02 | `lastAck: u64` | u64 exact integral value; max 18446744073709551615; domain constraints before commit | MISSING_FIELD | `1.5` → BAD_TYPE; 18446744073709551616 → OVERFLOW/RANGE | Sequence checked against session window; retry uses cache. |
+
