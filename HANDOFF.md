@@ -22,7 +22,7 @@ On 2026-12-30 the public repo was main with only a tiny README.md; no verified g
 - Documentation: GDD + AGENTS + HANDOFF + ROADMAP + ARCHITECTURE + DECISIONS drafted.
 - CI and tests: NOT IMPLEMENTED / NOT RUN.
 - Mods, multiplayer, AI, cheats: SPEC ONLY.
-- Last code commit SHA: NOT VERIFIED.
+- Latest docs commit SHA (2026-12-30): 902aae491407c297034a07379ff6d2f8220b1e19 (check latest HEAD at start of session). No game code commit confirmed.
 - Immediate next task: P0 bootstrap **runnable** project: pinned Godot 4 client, C++20 deterministic WorldState/SimClock/CommandBus with CMake/CTest tests and save roundtrip; minimal world start wizard validating 1955–2222 and display map/sample country; Linux/Windows CI and build instructions. Run/build/screenshot or headless test before marking P0.
 
 ## Nonnegotiable technical constraints
