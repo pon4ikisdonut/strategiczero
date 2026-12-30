@@ -87,3 +87,21 @@ Batch with 2 steel and 1 electronics plus 3 hours and 1 MWh: 10 steel,4 electron
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-20-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Рецепты, партия и очередь производства — полная цепочка
+
+Синтетический гражданский recipe: id demo:warehouse_cart, revision1, class logistics, batchSize4, inputs steel12 kg and electronics4 items, 8 person-hours, 2 MWh, output4 carts, prerequisite basic_assembly, compatible line assembly, qc profile generic. Это игровые количества, не реальная производственная инструкция. Recipe validation: required input refs and canonical units, positive batchSize, nonnegative bounded cost and work, explicit output units/quality, tech prerequisites, compatible facility tags, no duplicate IDs except declared aggregation. Detect free-output cycles; primary extraction has deposit/access/inputs, no unlimited stock.
+Order record: owner, factoryId,lineId, exactRecipeRef, targetQty, remaining, reservedQty, completedGood, completedRejected, priority, schedule window, state, pause reason, version. Batch record: unique ID, order, planned count, input allocations, labor allocation IDs, energy allocation ID, line capacity time, WIP progress, consumed material ledger refs, QC outcome, output lot IDs, completion event. Order target not divisible by batch size: policy reject/round-up with explanation/partial recipe if explicitly allowed. Do not create extra items silently.
+| Blocker | Validator | Player resolution |
+|---|---|---|
+| material absent | free usable quantities by unit | buy, move, reprioritize |
+| labor absent | skill/hour pool | hire/train/assign |
+| electricity absent | MWh allocation | adjust grid demand/capacity |
+| incompatible tech | exact prerequisite | research/license |
+| maintenance | line availability | fund work order |
+| setup incomplete | recipe line configuration | wait or choose compatible |
+| warehouse full | storage class and available space | arrange output receipt |
+| ownership/embargo | permissions/restrictions | lawful alternative |
+Phases: forecast demand/backorders, select line and priority, reserve inputs and staff/energy/storage atomically, consume at start or milestones as documented, advance WIP by work units, generate generic seeded QC, allocate usable/damaged outputs, arrange receiving, update order counts, close. Maintenance reserves slots and reduces productive hours. Multiple orders share finite line/shift capacity. StopWip cancellation records consumed inputs and salvage; afterBatch cancellation finishes current batch then releases future reserve. After QC no storage means awaitingStorage; lot exists in output buffer with capacity and may block line, not generate again.
+Numeric fixture: 24kg steel, 8 electronics,16 hours,4 MWh permit two batches. Begin first: exactly12/4/8/2 consumed or allocated, one batch output4. Repeated finish with same event same IDs. If generic QC 3 good/1 damaged, total produced4, usable3, damaged1. After both batches total physical8. No material shortage in one category silently consumed others when atomic reserve fails. Add maintenance blocking second batch, check ETA. Save at queued, reserved, processing, QC and awaitingStorage, replay all to equal final hash.
+UI queue per factory: recipe version, target/completed usable/rejected, line setup, priority, ETA range, active work, required versus assigned inputs, shortage reason, expected output warehouse, cost actual/forecast. Drill into material ledger and energy allocation. Button pause/resume/cancel/reorder always submits typed intent and reports ack/refusal; preview only doesn't spend. Model factory site commission, staffing, repair/upgrade/decommission. Existing output lots survive recipe deprecation and line changes.

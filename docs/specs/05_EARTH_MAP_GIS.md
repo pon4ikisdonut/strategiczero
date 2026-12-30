@@ -72,3 +72,25 @@ Resolve geometry version separately from political control; changing title need 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-05-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Пространственная модель, слои и QA геометрии
+
+Типы: land region polygon, island group multipolygon, water region, city point, river polyline, elevation raster/derived terrain, route node/link. SpatialIndex immutable per geometry revision; административная иерархия country→region→district при доступности, городской объект связан с containing region по временной версии. Изменение полигона не создает новый город. Физическая геометрия независима от правового статуса. Соприкосновение в точке не сухопутная граница; мост или паром добавляет отдельное инфраструктурное ребро. Учитывать береговые полигоны, озера, острова и территориально разорванные объекты.
+| Слой | Значение на карте | Инспектор |
+|---|---|---|
+| Political | sovereignty/control/claim patterns | даты, источник, статус |
+| Alliances | организации/соглашения | юридический тип и членство |
+| Economy | агрегаты GDP/рост | единица, дата, confidence |
+| Infrastructure | транспорт и мощности | condition, throughput |
+| Industry | объекты и очередь | recipe, capacity, bottleneck |
+| Power | сеть и доступ | MW, MWh, shortfall |
+| Population | агрегированная плотность | число, источник |
+| Trade | видимые потоки | qty, период, стоимость |
+| Research | научная инфраструктура | labs, accessibility |
+| Climate/disaster | категории состояния | дата и источник |
+| Humanitarian | агрегированные потребности | fulfilled/unmet |
+| Unit logistics | условный game-level supply | readiness и ограничения |
+| Strategic status | игровые политические индексы | uncertainty, не реальные цели |
+Слои имеют metadata unit/category, validity date, coverage, min/max scale, legend, opacity, viewPolicy и display-order. Видимость вычисляется серверной проекцией; закрытый объект не отправляется как тайл, метка, tooltip, search hit или скрытый heatmap scalar. UI может хранить локальный layout, но не mutable authoritative geometry.
+Координаты WGS84 longitude/latitude decimal degrees. Валидный lat −90..90, lon normalize по принятому контракту. Геодезическую площадь sanity-check по синтетической геометрии и известной проекции; для вычислений нельзя использовать screen pixel area. LOD выбирается по screen-space error, сохраняет топологически критические участки. Ключ tile cache: content hash, geometry revision, projection, zoom, x/y, view policy; смена исторической даты или доступа инвалидирует нужный кеш. UI selection сохраняет stable ID при смене projection, зуме и языке. Если точные данные города отсутствуют, агрегация региональная с явным статусом, не выдумывать координату.
+Набор пространственных тестов: multipart island, donut polygon с анклавом, общая граница-сегмент, касание в точке, antimeridian, полярная область, self-intersection, отсутствующий CRS, неверное кольцо, очень маленький остров. Проверить pick в обоих projection, neighbor graph без self-edge, сохранение ID при generalized rendering, смену дат, невозможность выбора закрытого объекта. Измерить загрузку тайлов и FPS на нескольких масштабе, не обещать 60fps до замера.

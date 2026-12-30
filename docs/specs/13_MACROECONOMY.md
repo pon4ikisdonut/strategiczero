@@ -71,3 +71,23 @@ Stock and flow displayed with period units; GDP does not count treasury balance 
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-13-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Национальные счета, макроциклы и показатели
+
+Суммы физического выпуска, номинального денежного значения, реального индекса, stock и flow должны быть различимы. GDP не равен cash, финансовая операция не окончательное потребление, импорт не отечественный выпуск. У каждого показателя period, unit, currency, deflator/baseYear, confidence, revision. Реальный рост не рассчитывается по номиналу без явного comparable deflator.
+| Показатель | Формула/период | Ошибка интерпретации |
+|---|---|---|
+| Value added | output−intermediate inputs | не суммировать промежуточный продукт повторно |
+| Expenditure GDP | C+I+G+X−M | не считать кредит GDP |
+| Utilization | productive hours/capacity | n/a при capacity=0 |
+| Unemployment | unemployed active / active | не делить на всю population |
+| CPI-like index | Σ basket weight×price relative | отсутствующая цена не ноль |
+| Real GDP index | nominal/base price index | не смешивать разные валюты/базы |
+| Trade balance | exports−imports, comparable value | не баланс treasury |
+| Regional income | household receipts−taxes | не весь corporate revenue |
+| Debt ratio | debt / nominal GDP | n/a при missing/zero GDP |
+| Welfare | weighted access/affordability/income | не реальный медицинский прогноз |
+Сектора: primary extraction/agriculture, industry, construction, services, public sector, research/technology. Определить mapping recipe output и final/intermediate usage; проданный промежуточный товар записывается как input downstream, итоговая value added исключает двойной счет. Государственный заказ учитывает фактические поставки и услуги, не всю будущую смету договора. Выдача кредита изменяет assets/liabilities, а не real output. Запас в складе отражается inventory valuation по конкретной accounting policy без скрытого пересчета денег.
+Synthetic monthly example: C50, I20, G10, X15, M5 → nominal GDP90. В отраслевом счете output150−intermediate60=90. Если доступные данные дают 85, статистическое расхождение 5 публикуется с coverage, не принудительно исправляется. Номинал 110 и index1.10 дают base-price 100. Нулевая база роста undefined. Изменение basket weights создает новый version и требует method for chain linking, не подмена истории.
+Модель shock: event source, domain, affected variable, time curve, duration, recovery conditions, confidence. Цена может измениться из-за scarcity, объем зависит от labor/inputs; не умножать GDP напрямую вместо causal events. Product shortages влияют на real consumption; социальная реакция через unmet demand и policy effectiveness. Long-run caps ограничивают price rate, finite demand, budget interest, labor growth, technology progression. Никакие балансные значения не являются реальным макропрогнозом.
+Закрытие периода: закрыть subledgers, проверить units, собрать sector accounts, согласовать expenditure/production views, сохранить revision, публиковать только authorized data. Поздняя поправка вводит revision с reason. Передача отчета в UI не мутирует ledger. Тесты: завод A продал input B, не считать дважды; долг не GDP; импорт уменьшает expenditure view; купленная но недоставленная партия не domestic output; месячные суммы совпадают с годовой агрегацией; неизвестный дефлятор не дает реального роста; ускоренный год равен помесячному replay. UI с графиками номинал/реальный, coverage and source, sector breakdown и drill-down к событиям.

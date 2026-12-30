@@ -86,3 +86,22 @@ Expenses recorded only as economic events; cash and appropriation reservation ar
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-14-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Бухгалтерский план счетов и примеры транзакций
+
+Предлагаемый Money = signed checked fixed-point minor units per currency. Умножение с промежуточной расширенной разрядностью и явной политикой rounding (ADR P0). Никогда не использовать float для authoritative balance. Отдельно: entityId, accountId, currency, opening/closing balance, transactionId, eventId, period, debit/credit, purpose. Денежный invariant Σ debit=Σ credit для каждой валюты; физические quantities отдельны. Валютная операция проводит обе валюты через clearing, не складывает USD и условную локальную валюту.
+| Операция | Debit | Credit | Источник ограничения |
+|---|---|---|---|
+| налоговый платеж | cash | tax revenue / receivable | tax rule и базовые события |
+| заем | cash | debt liability | покупатель и debt policy |
+| procurement commitment | encumbrance | offset | appropriation |
+| payment | expense/payable | cash | cash и reserve |
+| principal repayment | debt liability | cash | maturity |
+| interest payment | interest expense | cash | rate/schedule |
+| refund | cash | receivable/expense correction | explicit agreement |
+| cheat add | cash | cheat adjustment | audit + taint |
+| foreign exchange | target clearing/cash | source clearing/cash | отдельные балансные проводки |
+Казна имеет cash available, restricted cash, appropriation, receivable, payable, debt principal, accrued interest, arrears. Резерв уменьшает свободный лимит, не является spent. Исполнение bill требует одновременно appropriation и cash (если разрешен кредит, отдельная выдача). Не создавать hidden overdraft. Лимит может быть годовой, месячный, целевой и ministry-specific; period rollover явно закрывает неиспользованную часть или переносит согласно закону. Обязательства следующего периода учитываются отдельно. Публичный бюджет показывает revenue/spend и финансирование, не смешивает deficit/debt.
+Пример: cash1000, appropriation600, reserve A400 и B200. available0, cash1000. Оплата A150 → cash850, spent150, reserved450, available0. Отмена остатка A250 → reserve200, available250. Новый запрос300 отклоняется, даже если cash850. Пользователь видит, что проблема в статье, не деньгах. Отдельный reserve после пересмотра бюджета возможен через закон. Повтор платежа с тем же txId возвращает original ack.
+DebtInstrument: issueDate, maturityDate, principal, currency, creditor, schedule type, rate, outstanding, arrears, version, status. Toy interest = principal×periodRate; amortizing/bullet schedules explicit; payment allocates interest/principal by rule. При недостатке cash начислить arrears, возможный дефолт влияет на risk/reputation по событиям; заем без покупателя не создает funds. Если buyer simulated, его finance asset и перевод cash в одной транзакции. Debt restructuring создает согласованный новый instrument и settlement, старый сохраняется в archive.
+Fiscal template: base definition, brackets, thresholds, marginal rates, effective interval, exemptions, collection delay, source law. Tax due computed once per taxable event ID. Возврат требует reason и link to prior receipt. Tests: zero/negative/overflow amounts; unbalanced lines; forgotten currency; reserve race; partial payment; canceled reserve; duplicate tax period; interest due without cash; foreign clearing mismatch; save mid-period then close. UI ledger filters, currency/cash view, appropriation detail, obligations calendar, debt maturity ladder, actual versus forecast.

@@ -74,3 +74,30 @@ Accessibility and localization can change rendering but not calculations, permis
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-40-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Командный интерфейс, окна, ошибки и доступность
+
+Original dark professional map-first layout: topbar date/time controls, treasury and global political tension; left ministry navigation; center globe/flat map; right entity inspector; bottom event feed, optional dockable windows and multi-monitor. User-facing information meaningful, high density with scalable fonts, no decorative clutter. Key actions via GUI; console optional. Local layouts not serialized into authoritative game state, stored user profile.
+| Window | Primary visible object | Main interaction |
+|---|---|---|
+| New Campaign | date, coverage, countries | start wizard |
+| Government/Cabinet | offices, mandates | proposals/delegation |
+| Laws/Parliament | drafts, seats, votes | editor/approval |
+| Economy/Treasury | budget/ledger/debt | appropriation/filters |
+| Trade/Markets | resource orders, FX | contract/buy/sell |
+| Infrastructure/Construction | sites/projects | plan and commission |
+| Production/Warehouse | queue/lots/reservations | enqueue/transfer |
+| Equipment Designer | slots, versions, cost | create/freeze |
+| Research | tech DAG and labs | prioritization |
+| Units/OOB | abstract readiness and inventory | assemble/support orders |
+| Diplomacy/Treaties | relations/revisions/clauses | negotiate/ratify |
+| Organizations | charter/members/fund | votes/admission |
+| Crisis/Recovery | political tension/aid | consult/rebuild |
+| Historical Encyclopedia | dated source facts | search/view |
+| Observer | authorized world view | follow/filter |
+| Sandbox/Console | preview and typed registry | audit edits |
+| Mods | manifest/lock/diffs | validate/activate |
+| Server/Lobby/Admin | players, roles, versions | join/manage |
+| Save/Replay/Settings | version and compatibility | save/load/settings |
+Viewmodel carries authorized entity IDs, revision, unit/period, confidence, locale keys, action descriptors and denial reasons. UI never mutates authoritative stock optimistically; pending state until Ack, refresh revision after rejection, no automatic retry with new transaction semantics. For query no command capability needed except visibility. Search and sorting scoped to allowed data. Background task long generation shows progress, cancel before commit; modal previews financial/physical/legal effects. Unknown uses explicit marker and tooltip, not zero. Stale view warning and refresh state distinct from empty result. All texts localizable EN/UK/RU, keys namespaced, placeholder type and plurality validated, fallback EN with diagnostic, no translating stable IDs. Dates localized display but UTC simulation retained.
+Accessibility: remappable controls including console, keyboard navigation, focus order, contrast and colorblind patterns in maps, font scaling at 100/125/150%, resizable table columns, no color-only state labels, reduced motion option, clear errors/status and confirmation for destructive edits. Dock windows across monitors; if monitor disconnected clamp to visible bounds, restore layout/reset. UI target 1080p and smaller/resizable with responsive panels, measured not promised. Test keyboard navigation new campaign→factory order→save, colorblind layer distinguishes sovereignty/control/claim, 150% font no clipped essential controls, locale changes don't alter hashes, missing localized key fallback, denied command status, reconnect refresh, no secret field in viewmodel/search/cache, UI screenshot/actual run evidence.

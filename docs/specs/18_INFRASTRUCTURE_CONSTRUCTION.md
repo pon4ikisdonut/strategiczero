@@ -73,3 +73,22 @@ Cancellation releases unused materials only; spent inputs are sunk costs with ex
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-18-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Объекты, земельные участки, стройка и эксплуатация
+
+Площадка Site хранит region/geometryRef, zoning/use, ownership/control, max footprint, access to road/rail/grid/water, environmental tag, occupancy by project/asset. Проект задает template version, required work by phase, materials BOM, qualified labor, cost appropriations, utility needs, permits, milestones, commissioning checklist. Fixed capital cannot be duplicated by editing same site. Historical buildings have source/provenance; projected builds fiction/sim-generated.
+| Phase | Entry requirements | Outputs | Interruption |
+|---|---|---|---|
+| proposal | valid site/template | estimate, no reserve | discard draft |
+| permit | jurisdiction, site rule | legal permit | expiry/review |
+| funding | appropriation and cash limits | reserve tranche | release unspent |
+| preparation | access/materials/labor | site ready | paused WIP |
+| construction | phase inputs | progress, consumed resources | shortage |
+| inspection | phases complete | pass/fail report | corrective work |
+| commissioning | pass, utilities/staff | asset ID and operating capacity | awaiting prerequisites |
+| operation | maintenance/staff | throughput | limited/offline |
+| retirement | authorized plan | deactivated asset, salvage | reroute users |
+Construction work = min(material, labor, funding, utility, site condition components), with progress bounded by required work. Example phase requires 100 work units, materials permit60, labor40, utility80, budget100 → advance≤40; consume per actual performed work. In staged payment model reserve does not count as consumption until milestone. Cancellation after 40 leaves sunk inputs and WIP condition; recovery/salvage declared explicit ratio. New project to reuse site waits until decommission or transfer processed.
+Infrastructure contributes graph edge/nodal capacity and services. Bridge/rail/port/airport water/generic transport assets, grid nodes and warehouses have condition, nominal capacity, operating costs, maintenance due and owner/control. Effective capacity nominal×condition×availability. Degradation from usage and missed maintenance via bounded game rules; no real engineering design. Upgrade creates phased project with compatibility and downtime, not instant capacity. Removal checks dependent shipments and demands; reroute or waiting states, no teleport.
+Construction planner UI: potential sites map, permit/land use compatibility, cost and material/labor forecast, existing utility/transport access, phase progress, reserve versus spent, conditions, ETA and blockers. In inspection report, explain pass/fail with measurable checklist. Asset inspector shows throughput, condition, maintenance cost, associated routes and services. Time warp advances every phase event in order.
+Tests: same site double reservation, invalid permit, permit expiry mid-project, 0 steel, 0 qualified labor, outage, partial funding, canceled WIP, inspection failure, repeated commissioning idempotent, capacity zero after retirement and active shipment delayed, load mid-construction preserves consumed and reserve amounts.

@@ -73,3 +73,21 @@ Observation confidence may decay; relations can diverge because each actor assig
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-30-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Дипломатические отношения, память и переговорные действия
+
+Relation directed A→B: recognition status, trust, strategic interest tags, economic benefit, ideological distance, grievances, observed reputation, treaty obligations, security concerns, memory events. Separate public facts from restricted perception; bot/player view sees visible evidence and confidence, not internal hidden score by default. Factor updates with stable reason event and decay parameters. Example trust initial50, accepted trade +4, missed obligation −6, next48 before decay; other direction may differ. Opinion score weighted normalized factors, acceptance utility separate. No automatic acceptance based solely on high opinion; conflicting legal obligation or budget can reject.
+| Action | Required consent/authority | Outcome |
+|---|---|---|
+| recognition | sender authority | directed legal/political fact |
+| open mission | host/guest consent | limited access channel |
+| request talks | sender foreign ministry | pending invitation |
+| conference | participants agree | multi-party negotiation |
+| aid request/offer | permitted authority/resources | prospective obligation |
+| mediation | dispute parties or invitation | proposed compromise |
+| demand/ultimatum | game diplomatic authorization | pending terms/deadline, political cost |
+| policy statement | scope and visibility | public/restricted signal |
+| treaty proposal | draft and party refs | immutable offer revision |
+DiplomaticAction has author, recipient(s), topic, payload typed refs, visibility, deadline, status, reply refs, legal authority, event source. Deadline uses simulation UTC; pause does not consume it. Reply may accept talks, decline, ask clarification, counter draft, offer mediation, no response. Accepting discussion is not signing treaty. Ultimata game-level political cost and possible backlash, no forced real action or attack procedure; sandbox force acceptance only explicit taint. Mission access does not grant complete intelligence or all secret treaty text. Aid and trade require subsequent validated logistics/financial commands.
+Trust memory uses event importance and expiry/decay, bounded aggregate; repeated facts no duplication. Reputation may be global public factor from visible obligations with evidence/confidence, not moral objective truth. Dispute record references region claim/contract clause, parties, documents, status and proposed mediation. Legal recognition not same as alliance; relation and organization separate. After succession, archive relation facts and apply explicit transfer policy.
+UI relation matrix with directional indicators, evidence list and date, diplomacy inbox with deadline, mission list, public statements, multilateral conference participants, topic forms and treaty editor link. Show unavailable actions with reason jurisdiction/permission/recipient. Tests A recognizes B asymmetric; send demand without authority rejected; lost trust event duplicate; secret deal not in neutral view; invitation accepted but contract unsigned; expired action; mediation no authority to decide; high trust plus unaffordable offer rejected; save pending response.

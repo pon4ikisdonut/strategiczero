@@ -79,3 +79,24 @@ Approval and funding are distinct; changing budget after approval pauses only un
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-11-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Библиотека законов, программ и юридическая проверка
+
+| Template | Параметры | Издержки | Эффект и ограничения |
+|---|---|---|---|
+| Income tax | brackets/rate, effective date | администрирование | marginal tax, без ретроспективного эффекта |
+| Industry grant | eligible sector, cap, duration | средства | грант не равно commissioned capacity |
+| Nationalization | assets, compensation, date | liability | меняется owner, не location |
+| Privatization | assets, valuation, buyer | платеж покупателя | нет выдуманного покупателя |
+| Education | places, skill, years | здания/труд/бюджет | выпуск после завершения |
+| Energy | region, infrastructure class | capacity projects | без ввода и топлива нет выпуска |
+| Healthcare | cohort, service level | operating costs | capacity/demand ограничены |
+| Social support | eligible group, payment schedule | appropriation | actual payment vs obligation |
+| Environmental | industry classes, standard tag, deadline | compliance investment | transition period |
+| Trade controls | goods, partners, exceptions | administration | active restrictions |
+| Emergency | scope, expiry, review body | emergency reserve | полномочия истекают |
+| R&D grant | lab/field, hours, cap | staff, budget | generic research progress |
+Шаблон содержит authority action, required approvals, budget cost formula, effect targets, conflict tags, schedule, SunsetRule, RepealRule, visibility, source. Игрок может ввести название и декларативный текст, однако текст не становится исполняемым кодом, только typed clauses. Юридический валидатор проверяет rule version текущей constitution, региональную юрисдикцию, влияние на существующие инструменты, сроки, обязательные органы, совместимость с международными обязательствами. Конфликт сообщает ссылки на акты, не удаляет их silently. Стоимость и forecast имеют computedAt/revision, при изменении цены пересчитать до approve.
+Финансовая проверка отдельно от юридической. Approved bill может быть unfunded; нельзя имитировать полное исполнение, пока нет средств. Программа разделена на tranches, каждая с requirements, start/due, milestones, effects, reserve IDs и status. Если первый этап выполнен на 50%, эффект ограничен его mapping; нельзя сразу применять полный national modifier. После завершения phase фиксируется irreversible expense, monitoring сравнивает target и actual с причиной. Repeal прекращает будущие фазы и освобождает только оставшиеся ресурсы, сохранит архив обязательств.
+Пример: закон об изменении налога с effective 1 апреля утвержден 15 марта. До 1 апреля используются прежние правила. Финансовое ведомство видит прогноз, но March receipts не переписываются. Если новая ставка меняется после голосования, revision/hash другой, требуется approval. Образовательная программа 100 мест получает фонд только на 40 и staffing 30; active seats ≤30, реальные выпускники после периода. Политическое недовольство от невыполненных обещаний рассчитывается отдельным событием, не выдает деньги.
+Команды дополнения: Law.CloneRevision(draftId,patch,expectedHash) создает новый draft; Law.Suspend(programId,instrumentId,untilTick) останавливает будущую работу; Law.Report(programId,period) формирует публичный/закрытый отчет; Law.Amend(lawId,newRevision,instrumentId) создает legal version, не заменяет архив. Форма UI отображает draft status, требуемые голоса, смету по периодам, конфликтующие clauses, список affected entities и прогноз ограничений. Tests: contradictory jurisdiction; incomplete ratification; stolen minister capability; duplicate reserve; cancel funded tranche; policy effective tick; expired emergency; rollback late validation; save midway implementation.

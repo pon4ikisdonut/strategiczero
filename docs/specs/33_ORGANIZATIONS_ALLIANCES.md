@@ -79,3 +79,20 @@ Dues owed before exit remain unless charter cancels them; votes record membershi
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-33-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Организации, уставы, общие рынки и институты
+
+Organization charter typed structure: founding parties, legal status, headquarters and access, admission/withdrawal/expulsion, member types (full, associate, observer), vote weights and eligibility, quorum/threshold/veto per motion type, rotating leadership/offices, dues formula and currency, common funds, shared policy scope, dispute rules and sunset. Membership has country and effective interval, status, rights, outstanding dues and signed charter version. Charter amendment new approved version; prior votes remain immutable. Country may belong to multiple organizations but compatibility constraints explicit; no magical common legal regime.
+| Motion class | Inputs | Outcome |
+|---|---|---|
+| admission | applicant, requirements, consent | new membership |
+| suspension/expulsion | member, instrument, procedure | limited rights/exit |
+| budget | contribution schedule, appropriation | organization fund |
+| common project | scope, funds, participant shares | research/aid/market infrastructure |
+| dispute | parties, authority, evidence | mediation/award |
+| charter amendment | new revision, threshold | versioned charter |
+| policy coordination | member scope, legal authority | defined future measures |
+| political assurance/security consultation | abstract clause tags | game political commitments |
+Weighted voting uses eligibility snapshot at ballot opening or declared charter policy. Example three members weights3,2,1, total6, 2/3 threshold=4; yes3+1=4 passes threshold if quorum met and no authorized veto. Veto separate right and type, not universal for every member. Abstain/absent separate. Admission request cannot create voting rights until effective membership. Exit date changes future eligibility, not historic records. Dues owed before exit remain unless explicit clause. Observers receive public/authorized views, not votes.
+Fund is separate account/currency, inflow from accepted dues/grants; expenditure requires motion and reserve. National appropriations cannot be spent simply by organization without valid contribution. Common currency/market optional institution: define currency ID, FX/clearing, eligible trade scope, common tariff rule, membership eligibility, transition plan; can't merge cash balances on membership automatically. Joint research allocates labs/work/cost shares and rights through canonical research system. Collective defense obligation is explicit fictional legal tag, no real military operations. Shared treaty and organization membership independent: exiting one doesn't silently invalidate all bilateral agreements.
+Headquarters relocation through valid resolution and host consent; no ownership transfer by default. Dissolution settlement allocates assets, unpaid debts, archive, pending motions; not disappear balances. Bots propose and join organizations using same treaty/utility models and bounded information. UI institution directory, charter designer, membership applications, vote panel with threshold/veto, dues invoice/payment, shared projects, legal/fund inspector, exit preview. Tests failed quorum despite majority, unauthorized veto, repeated dues invoice, defaulted dues, member exit mid-vote according rule, shared project insufficient funds, common currency not duplicated, dissolution settlement, secret motion permissions.

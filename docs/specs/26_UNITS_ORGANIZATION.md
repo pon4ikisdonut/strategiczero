@@ -79,3 +79,19 @@ Personnel training and materiel are separate constraints; disbanded unit archive
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-26-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Военная организационная структура — игровые абстракции
+
+Data objects: DefenseInstitution (legal mandate/owner), Branch (category), Formation (parent, role, region), UnitTemplate (version, abstract role slots, personnel requirements, equipment classes, generic upkeep), Unit (templateRef, parent, region, personnel, assignments, training, morale, supply, condition, status), Assignment (lotRef, qty, quality, locator), ServiceOrder. Hierarchy group tree cannot cycle; child owner/branch compatibility checked; disband archives persistent ID. Geography at region level; no real operational layouts or targeting.
+Assembly path: select template → determine personnel and equipment requirements → choose storage and region → validate legal/command authority → reserve both personnel and lots → create forming unit → consume/assign at readiness checkpoint → active. Build equipment through production, not spawn default. If template requires100 staff and10 items but only80+10 available, either incomplete formation explicitly allowed with fill .8 or full assembly rejects; no magic 20 staff. Template edits create version, not replace all active structures. Training uses allocated hours and generic supply; no real combat training instructions. Maintenance uses spare parts and work; damaged assignment lowers equipmentFill.
+| Metric | Range/meaning | Inputs |
+|---|---|---|
+| staffFill | 0..1 | assigned / required |
+| equipmentFill | 0..1 | usable assigned / required |
+| supplyIndex | 0..1 | delivered game supply vs demand |
+| training | 0..1 | accumulated generic exercise work |
+| morale | 0..1 | abstract conditions/policy |
+| condition | 0..1 | service record |
+| readiness | bounded aggregate | min fill×training×condition |
+Example staff .8, equip .9, supply .7, training .75, condition .9 → min=.7, readiness .4725 before rounding. This is a game score, not actual readiness assessment. Do not add real unit locations/weapon details without source and safe abstraction. Logistics requirement per period based on template generic supply categories (civilian goods, spare parts, fuel game unit), route graph warehouse capacity. Assignments held physically in unit locator, not freely marketable. Reassign parent checks same owner, no cycle, role authority; moving unit generic region progress uses abstract order, no real path optimization.
+Dissolve disposition releases staff to eligible cohort and equipment to valid storage, damaged/retired separately; active order canceled according to policy, WIP service tracked. Count before/after personnel and items conservation. Unit removal cheat still logs explicit disposal. UI OOB tree filters branch/formation, readiness breakdown, required/assigned stock, service queue, legal order availability, supply bottleneck. Tests missing personnel, double assign, wrong owner, hierarchy cycle, partial assembly, training no supply, maintenance bound, disband repeated, storage full on return, save while forming.

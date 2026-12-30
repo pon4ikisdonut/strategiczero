@@ -71,3 +71,24 @@ Matching must reserve both money and goods; limit price not guaranteed settlemen
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-16-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Каталог ресурсов и детерминированный рынок
+
+| Resource family | Canonical unit | Storage / movement |
+|---|---|---|
+| ore, coal, grain, cement | kg or fixed tonne scale | bulk |
+| steel, aluminium, copper | mass | industrial |
+| oil, fuel, chemicals | declared mass/volume unit | compatible tanks |
+| gas/water | declared volume | network/tank |
+| rare earth, lithium | mass | industrial |
+| abstract civilian uranium input | abstract industry unit | civilian category only |
+| electricity | MWh flow | grid or supported buffer |
+| labor | person-hour flow | not stored |
+| electronics/chips | items/batches | controlled goods |
+| machine tools, spare parts | items | equipment/storage |
+| consumer goods | defined bundle | mixed goods |
+| original equipment variant | whole items/version ref | warehouse class |
+ResourceDef содержит dimension, canonical scale, minStep, storageClass, shelfLife/quality policy, converter table, marketable flag, substitution group, source and era. Conversion kg→tonne uses exact rational scale and explicit rounding; нельзя суммировать разные dimensions. Mods can add resources but must specify unit and economy implications. Labor-hours и MWh как flow не превращать в постоянный физический stock без отдельной модели storage. Извлечение primitive resource потребляет доступность месторождения и capacity/labor/time; не бесплатный вывод.
+Market order включает origin market/warehouse, owner, side, qty, remaining, unit, limit price, currency, expiry, reservation IDs, time priority, legal eligibility. Proposed matching: highest buy limit then earliest sequence; lowest sell then earliest sequence; stable orderId tie. Settlement price выбрать ADR, показать в preview. До исполнения проверить buyer cash including fees, seller lot, authorized ownership, restrictions and delivery feasibility. Partial fill immutable event уменьшает remaining; cancel releases unused reserve. Transfer ownership отдельно от location: товар может быть куплен в порту и ждать транспорт. Trade contract reservation не доступен спотовому рынку.
+Price reference update toy: demand120, supply80, price100, alpha .25; imbalance 40/120, reference≈108.33 with rounding/clamp. Не реальное предсказание. Если ни продаж, ни спроса, last known or unknown policy. Extreme scarcity capped, no division zero. Supply responds через производство/импорт with time and inputs, цена сама не создает товары. Substitution только declared recipe ratios and quality effect; if 2 alternative units replace one original, consume 2. No arbitrary conversion between money and missing resources.
+UI: resource dictionary with unit and storage use, local market price/volume/shortage, buy/sell order form, origin and destination, fee estimate, partial fills, cancellation reason, tariffs/restrictions. Graph shows price history plus confidence and actual trade volume. Tests: no orders/no supply, equal-price ordering, expired bid, asymmetric limit, insufficient funds including fees, double reserve, damaged lot excluded, rounding minStep, illegal substitution, restricted counterpart, identical sequence replay.

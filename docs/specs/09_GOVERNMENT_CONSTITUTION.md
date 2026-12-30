@@ -63,3 +63,20 @@ An acting official receives the explicit subset of authority, not blanket rights
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-09-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Конституционные процедуры и матрица полномочий
+
+Модель государства data-driven: regime ID, authority matrix, институты, offices, срок мандата, appointment/vacancy procedure, constitutional amendment rules, parliamentary and judicial review constraints, autonomy scope. Различать head of state, head of government, cabinet office и орган голосования. Ни название режима, ни уровень поддержки автоматически не дают абсолютных прав. Проверка юрисдикции до расходования средств. Если мод вводит новый режим, он должен предоставить полную схему обязательных действий/компетенций либо явно запретить неподдерживаемые.
+| Действие | Уполномоченный тип | Дополнительное условие |
+|---|---|---|
+| appoint minister | appointing office | срок, кандидат, исключительность |
+| approve tax | law organ | кворум и effective instrument |
+| execute appropriation | ministry | доступная статья и reserve |
+| ratify international treaty | constitutional body | exact signed revision |
+| grant regional autonomy | competent legal body | region scope |
+| declare emergency game policy | eligible executive | bounded duration and review |
+| amend constitution | special procedure | threshold and effective date |
+| revoke delegation | granting office | future intent ACL |
+Отдельные переменные approval, legitimacy, stability, corruption, civil liberties, autonomy имеют диапазоны и provenance. Легитимность не равна текущему избранию; стабильность не равна отсутствию кризиса. Измеримые последствия закона вычислять по событиям и фазам, не произвольный мгновенный bonus. Для любой шкалы хранить reason event, source domain, signed delta, expiry/decay. При отсутствии данных выдавать unknown. Смена режима через transition plan: proposed, vote/review, effective, migrate institutions/roles, revalidate pending drafts, archived constitution. Действующие правовые обязательства не удаляются автоматически; нужен review, amendment или sunset. Смена cabinet не аннулирует счета страны.
+Вакансия и acting: временный holder получает subset полномочий, срок, issuer; при expiry автоматически прекращается grant, даже для подключенного клиента. Двойное назначение на уникальную должность отклоняется атомарно. В совместной игре игровая роль не идентична правительственной должности: клиент может действовать только если и серверная capability, и constitutional competence совпадают. Отзыв роли проверяется на новом запросе без изменения прошлых событий.
+Тесты: неверный орган пытается утвердить налог; уход министра при pending закупке, обязательство сохраняется; acting срок истек; новая constitution с измененной процедурой без ретроспективного переписывания старых голосов; amendment с неправильной revision отклонен; независимый judicial review приостанавливает конкретный policy instrument, не уничтожает весь бюджет. UI кабинет: term, roles, authority, доступные commands, причины блокировки, timeline изменений и сравнение старой/новой версии.

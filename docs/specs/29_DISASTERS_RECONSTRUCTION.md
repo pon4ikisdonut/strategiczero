@@ -73,3 +73,18 @@ Reconstruction doesn't erase migration or debt; report residual unmet need and r
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-29-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Гуманитарная и восстановительная экономика
+
+DisasterDefinition содержит fictional category, affected region class, severity band, allowed effect variables, duration/recovery rules, source if historical. Эффекты стилизованы: accessibility, infrastructure condition, service capacity, food/housing demand, aggregate displaced population, environmental index; не моделируют точные последствия реального оружия. При event create DamageRecord per asset/category, NeedRequest per resource/service, possible MigrationFlow, economic shortfall and recovery work. Versioned effects applied once. Affected asset remains existing ID even offline. No direct deletion of debts or population without separate canonical transition.
+| Need | Unit | Consumer | Fulfillment |
+|---|---|---|---|
+| food/water | canonical resource qty | region aid pool | delivered usable stock |
+| shelter | household/capacity units | displaced cohorts | completed sites/services |
+| health services | service capacity | region demand | staffed and powered |
+| power restoration | game work/capacity | grid node | repair phases |
+| transport | throughput | logistics users | repaired edge |
+| reconstruction | project work units | damaged assets | commissioning |
+Aid offer creates prospective obligation or reservation only, not arrival. Donor has stock and authority; recipient accepts if rule requires; transport reserves capacity; shipment arrives; receipt consumes/delivers; fulfillment decreases need. Additional need may accrue each period. Example initial need100, new demand20, verified delivery35 → remaining85; duplicate delivery no double reduction. Overdelivery can enter reserve/redirect only according to policy. Funding transfer is separate monetary transaction, not delivered goods. Aid priority policy includes urgency and capacity, no real disaster prediction.
+Recovery project dependencies: utility access may be needed before factory restart, infrastructure repaired before regular transport, housing before reducing temporary displacement. Work formula min(allocated labor, material, budget, access) and quality. If condition initial .3, funded phase restores .2, new .5, never >1. After project completion, outstanding aid debt, social consequences and changed population persist. Region must proceed with normal economy; no hard-coded restart. Regime succession after catastrophe follows legal/scenario matrix.
+UI humanitarian map with unmet need bands and uncertainty, eligible donors, supplies/reservations/transit, aid acceptance, recovery dependencies in project graph, actual versus estimated costs, service availability over time. No graphic casualty detail. Tests duplicate disaster/aid event, invalid severity, insufficient stock, route unavailable, partial aid, storage full, repair blocked on grid, repeated commissioning, ongoing displacement, region succession and save/load reconstruction. Goal recovery uses sustained service indices, not forced end.

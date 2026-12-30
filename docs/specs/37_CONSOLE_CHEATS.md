@@ -87,3 +87,34 @@ Commands are registry entries, not shell strings; even admins cannot bypass nume
 Тесты задаются проверяемыми сценариями в разделе 5. Для каждой команды Cnn создать соответствующий тест Tnn, покрывающий указанный контракт и пограничный случай; UI проверяется отдельно от изменения состояния.
 
 Критерий готовности: все SZ-37-T тесты воспроизводимы; реализован соответствующий маршрут GUI или CLI, контролируемые переходы состояния и сохранение/загрузка затронутых данных. Проверки отрицательных исходов выполняются с неизменным authoritative hash. Отклонения от предложенной схемы документируются в [DECISIONS](../DECISIONS.md). Не считать наличие этого документа реализацией.
+
+## 8. Полный исходный каталог консольных команд и проверка
+
+| Command | Arguments | Canonical action / bypass |
+|---|---|---|
+| help | optional prefix | role-filtered registry, no mutation |
+| country.select | country ID | choose visible view, no ACL elevation |
+| money.add | country, amount | explicit delta, checked positive |
+| money.set | country, amount | calculate signed delta and audit |
+| build.instant | on/off | scoped duration policy; no implicit free stock |
+| build.finish | country, project | once-only commissioning |
+| research.instant | on/off | explicit progression bypass |
+| research.unlock | country, tech | registered ref, declared prerequisite bypass |
+| resource.add | country, resource, qty | unit/storage validation, tagged adjustment |
+| stock.add | country, exact equipment variant, qty | valid version and lot |
+| unit.spawn | country, template, region, count | explicit created personnel/assignments |
+| unit.remove | unit ID | dissolve/disposal ledger |
+| production.queue | country, variant, qty | ordinary queue or stated cheat |
+| production.complete | country, order | single batch completion/explicit bypass |
+| manpower.add | country, count | audited cohort/personnel adjustment |
+| diplomacy.opinion | from, to, score | bounded directed factor |
+| treaty.force_accept | treaty ID | valid revision and forced legal flags |
+| country.annex | country, region | canonical legal/control transfer |
+| ai.toggle | country, on/off | exclusive controller grant |
+| fog.toggle | on/off | authorized sandbox view policy |
+| time.pause | optional state | time control permission |
+| time.speed | speed code | configured cap |
+| world.save | slot name | approved persistence path |
+Grammar: registry name token, whitespace separated typed args, quoted display text where allowed, stable namespace ID selectors, no shell separators, eval, scripting, filesystem path, unknown handlers. Max command bytes/arg count, UTF8 validation, numeric parsing decimal with explicit unit/range, reject NaN/inf/overflow. Bool exactly declared on/off, no truthy strings. Resolve country alias by active date only if unambiguous. Autocomplete derives from registry types and visible IDs; don't reveal unknown secret targets or privileged commands to normal player. Help examples include GDD illustrative IDs only when fixture provides them: UKR/POL aliases, demo factories/tech/units.
+Cheat policy: solo toggle, multiplayer admin/GM capability scoped world/country/action; server verifies role on every command not client prompt. Each mutating handler uses shared typed bus, explicit bypass list (e.g. time/work skip) declared in command definition. No bypass of numeric/range, ownership reference integrity, idempotency, storage ledger or visibility unless specific authorized view override. If resource.add capacity policy allows creating cheat warehouse, do so as audited separate object. money.set absolute amount posts difference, never directly rewrites transaction archive. production.complete must either consume normal BOM or explicit cheat-created/reserved inputs tagged, output only once. unit.spawn creates real lot/personnel ledger assignments, not phantom equipment.
+Audit fields: request ID, actor/session, timestamp/tick, parsed args redacted only secrets, command kind, authority/bypass flags, result/error, affected event IDs, before/after revision/hash. Denied commands logged and rate-limited; no change world. CheatState.enabled separate tainted flag monotonic, competitive achievement disabled on mutation, undo/reload no clear. Console history local plus audit server; user can search, edit previous command, preview destructive effects, remap open key. Avoid running multiple statements from paste; show explicit submit. Tests unauthorized remote money.add, missing country, negative qty, overflow, wrong version, duplicate completion, old role, same command ID different args, malicious path world.save, secret fog leak, instant build not producing two assets, persists taint. All commands have GUI equivalents where relevant; console not required for normal play.
