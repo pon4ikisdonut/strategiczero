@@ -49,3 +49,9 @@ Known issues:
 Decision/doc updates:
 New commit SHA / PR:
 ONE next action:
+
+## Documentation expansion — 2026-12-31
+
+Live baseline inspected at `2fe2372a8328005e415abee17d4dc07990d51dfa`: seven Markdown files, no verified source code or test infrastructure. Existing GDD, ARCHITECTURE, ROADMAP and DECISIONS retained byte-for-byte. Added [MASTER_GDD](docs/MASTER_GDD.md) with 47 proposed thematic specs and test/command IDs. No gameplay, Steam session or historical data importer was executed. The next agent must inspect current HEAD rather than relying on this base SHA. The exact SHA of the documentation change is available in the repository history.
+
+**ONE next action:** implement P0 runnable minimal C++20 deterministic WorldState/SimClock/CommandBus (with CMake/CTest), snapshot roundtrip and pinned Godot 4 start wizard; read specs 02, 03, 40, 41, 42, 46 before changing code. Run actual tests and record logs; leave milestone NOT STARTED/IN PROGRESS until verified.
